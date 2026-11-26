@@ -18,6 +18,7 @@ namespace GameQa.Extract
         const int AttemptsPerFrame = 10;
         const int SpotSamples = 50;
         const int RespawnWaitFrames = 300;
+        const int MaxNoSpot = 3;
 
         [System.Serializable] class Entry { public string scene, folder, result; public float x, y; }
         [System.Serializable] class Summary { public List<Entry> frames = new List<Entry>(); public string status; }
@@ -144,6 +145,12 @@ namespace GameQa.Extract
                 summary.frames.Add(new Entry { scene = scene, result = "skipped: 플레이어 없음" });
                 yield break;
             }
+            // 실행 중 장면 전환에서는 레벨 시작 페이드가 걸리지 않고 남는 경우가 있어 레벨 시작 페이드를 다시 보냄
+            if (Fading())
+            {
+                MMFadeOutEvent.Trigger(level.IntroFadeDuration, level.FadeTween, level.FaderID, false, Player(level).transform.position);
+                foreach (var w in WaitFrames(LoadWaitFrames)) yield return w;
+            }
             foreach (var fps in Object.FindObjectsByType<MMFPSCounter>(FindObjectsSortMode.None)) fps.gameObject.SetActive(false);
             if (attachHealthBars)
                 foreach (var c in Object.FindObjectsByType<Character>(FindObjectsSortMode.None))
@@ -151,7 +158,7 @@ namespace GameQa.Extract
                         AttachHealthBar(c);
 
             var rng = new System.Random(seed ^ StableHash(scene));
-            int captured = 0;
+            int captured = 0, noSpot = 0;
             for (int attempt = 0; captured < framesPerScene && attempt < framesPerScene * AttemptsPerFrame; attempt++)
             {
                 // 리스폰·캐릭터 교체로 플레이어가 바뀔 수 있어 시도마다 다시 찾음
@@ -163,7 +170,9 @@ namespace GameQa.Extract
                 if (spot == null)
                 {
                     summary.frames.Add(new Entry { scene = scene, result = "skipped: 배치할 바닥 없음" });
-                    yield break;
+                    if (++noSpot >= MaxNoSpot) yield break;
+                    foreach (var w in WaitFrames(SettleFrames)) yield return w;
+                    continue;
                 }
                 Status = $"{scene}: frame {captured} attempt {attempt}";
                 controller.SetTransformPosition(spot.Value);
