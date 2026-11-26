@@ -105,6 +105,14 @@ namespace GameQa.Extract
             while (Time.frameCount < until) yield return null;
         }
 
+        /// <summary>일시정지(시간 정지, 일시정지 메뉴)가 남아 있으면 해제. GameManager는 장면 전환 후에도 남아 다음 장면까지 멈춤</summary>
+        static void Unpause()
+        {
+            var gm = GameManager.Instance;
+            if (gm != null && gm.Paused && LevelManager.Instance != null) gm.UnPause();
+            if (Time.timeScale == 0f) MoreMountains.Feedbacks.MMTimeScaleEvent.Trigger(MoreMountains.Feedbacks.MMTimeScaleMethods.Unfreeze, 1f, 0f, false, 0f, false);
+        }
+
         /// <summary>추출 준비: FPS 표시 끔, 체력바 없는 적에 체력바 부착</summary>
         static void Prepare(bool attachHealthBars)
         {
@@ -141,6 +149,7 @@ namespace GameQa.Extract
         {
             var scene = Path.GetFileNameWithoutExtension(path);
             Status = $"{scene}: loading";
+            Unpause();
             NoLivesLimit();
             var op = EditorSceneManager.LoadSceneAsyncInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
             while (!op.isDone) yield return null;
@@ -176,6 +185,7 @@ namespace GameQa.Extract
                     NoLivesLimit();
                     Prepare(attachHealthBars);
                 }
+                Unpause();
                 foreach (var w in ClearFade(level)) yield return w;
                 var player = Player(level);
                 if (player == null) { foreach (var w in WaitFrames(SettleFrames)) yield return w; continue; }
@@ -231,6 +241,7 @@ namespace GameQa.Extract
             if (!controller.State.IsGrounded) return "공중";
             if (!bounds.Contains(new Vector3(player.transform.position.x, player.transform.position.y, bounds.center.z))) return "레벨 경계 밖";
             if (Fading()) return "화면 전체 효과 중";
+            if (Time.timeScale == 0f || (GameManager.Instance != null && GameManager.Instance.Paused)) return "일시정지 중";
             var view = Camera.main != null ? Camera.main.WorldToViewportPoint(controller.ColliderCenterPosition) : Vector3.zero;
             if (view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f) return "플레이어가 화면 밖";
             int solidOnly = controller.PlatformMask & ~CorgiMapping.OneWayMask(controller);
