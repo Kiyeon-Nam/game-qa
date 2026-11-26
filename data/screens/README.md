@@ -40,3 +40,13 @@
 | corgi_RetroMountains_00 | RetroMountains | 지형, 블록, 발판, HUD |
 | corgi_RetroMountains_01 | RetroMountains | 선 지형, 캐릭터 |
 | corgi_RetroVania_00 | RetroVania | 실내 지형, 사다리, 발판 |
+
+## Corgi Engine 데모 (엔진 추출)
+
+- 장면 목록·분할: [corgi_engine.json](corgi_engine.json). 추출 방법은 [labeling-tool](../../labeling-tool/README.md)
+  - 대상: 2D 데모의 플레이 장면. 제외 장면과 이유는 `excluded`
+  - 분할: 평가 장면은 학습 장면과 분리 (결정기록 2026-11-26)
+    - 데모 폴더(그림 스타일)별로 장면의 약 20%(최소 1개)를 평가로, 장면이 하나뿐인 폴더는 학습으로. 무작위 선택(seed 0)
+    - 같은 게임의 처음 보는 레벨에 대한 성능을 측정. 다른 게임에 대한 일반화는 신규 적용용 게임으로 별도 측정
+- 저장 위치: 비공개 드라이브 폴더 `screens/corgi_engine/<분할>/` (이미지·라벨 모두 레포 밖)
+- 파일 이름: `corgi_<장면>_<번호>.png`
