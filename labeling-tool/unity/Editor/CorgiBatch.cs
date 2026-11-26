@@ -139,8 +139,14 @@ namespace GameQa.Extract
             foreach (var r in c.GetComponentsInChildren<SpriteRenderer>())
                 if (r.enabled && r.sprite != null && r.GetComponentInParent<Weapon>() == null) top = Mathf.Max(top, r.bounds.max.y);
             var bar = c.gameObject.AddComponent<MMHealthBar>();
-            if (!float.IsNegativeInfinity(top)) bar.HealthBarOffset = new Vector3(0f, top - c.transform.position.y + bar.Size.y, 0f);
+            if (float.IsNegativeInfinity(top)) return;
+            // MMHealthBar는 Awake(부착 즉시)에서 위치를 읽어 따라가기 컴포넌트를 만들므로, 만들어진 컴포넌트의 위치를 바꿈
+            bar.HealthBarOffset = new Vector3(0f, top - c.transform.position.y + bar.Size.y, 0f);
+            if (FollowField.GetValue(bar) is MMFollowTarget follow) follow.Offset = bar.HealthBarOffset;
         }
+
+        static readonly System.Reflection.FieldInfo FollowField =
+            typeof(MMHealthBar).GetField("_followTransform", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 
         static Character Player(LevelManager level) =>
             level != null && level.Players != null && level.Players.Count > 0 ? level.Players[0] : null;
