@@ -21,6 +21,7 @@ namespace GameQa.Extract
 
         readonly int solid, oneWay, stairs;
         readonly HashSet<GameObject> reticles;
+        readonly HashSet<GameObject> visionCones;
         readonly IReadOnlyList<string[]> hudGroups;
 
         public Camera WorldCamera { get; }
@@ -40,13 +41,23 @@ namespace GameQa.Extract
             // 가이드 5장 7: 조준 표시는 v0에서 칠하지 않음
             reticles = new HashSet<GameObject>(Object.FindObjectsByType<WeaponAim>(FindObjectsSortMode.None)
                 .Select(a => ReticleField.GetValue(a) as GameObject).Where(r => r != null));
+            visionCones = new HashSet<GameObject>(Object.FindObjectsByType<MMConeOfVision2D>(FindObjectsSortMode.None)
+                .Where(v => v.VisionMeshFilter != null).Select(v => v.VisionMeshFilter.gameObject));
         }
 
         /// <summary>아래에서 통과 가능한 발판 레이어</summary>
         public static int OneWayMask(CorgiController c) => c.OneWayPlatformMask | c.MovingOneWayPlatformMask | c.MidHeightOneWayPlatformMask;
 
         // 가이드 1장: 이펙트·파티클은 칠하지 않음. 반투명이라 뒤가 보이므로 가리지도 않음 (2-1)
-        public bool SeeThrough(Renderer r) => r is ParticleSystemRenderer || r is TrailRenderer;
+        // 시야 원뿔(MMConeOfVision2D)도 반투명 빛 효과
+        public bool SeeThrough(Renderer r) => r is ParticleSystemRenderer || r is TrailRenderer || visionCones.Contains(r.gameObject);
+
+        // 데모 카메라의 색 효과: 후처리 (Post Processing v2)
+        public IEnumerable<Behaviour> ColorEffects(Camera camera) =>
+            camera.GetComponents<Behaviour>().Where(b => b.GetType().Name == "PostProcessLayer");
+
+        /// <summary>가이드 3장 2: 캐릭터가 들고 있는 무기 (소유자 계층 안)</summary>
+        static bool Held(Weapon w) => w.Owner != null && w.transform.IsChildOf(w.Owner.transform);
 
         public Instance? Classify(Renderer r)
         {
@@ -55,7 +66,7 @@ namespace GameQa.Extract
             if (reticles.Contains(r.gameObject)) return null;
             // 무기는 캐릭터 아래에 붙으므로 캐릭터보다 먼저
             var weapon = r.GetComponentInParent<Weapon>();
-            if (weapon != null) return new Instance("Equipment", weapon);
+            if (weapon != null && Held(weapon)) return new Instance("Equipment", weapon);
             var character = r.GetComponentInParent<Character>();
             if (character != null) return new Instance("Character", character);
             Component item = r.GetComponentInParent<PickableItem>();
@@ -80,17 +91,37 @@ namespace GameQa.Extract
 
         public IEnumerable<Unit> ScreenUnits(IReadOnlyList<Graphic> visible)
         {
-            // 가이드 5장 8: HUD는 기능 하나 = 인스턴스 하나. 기능 컴포넌트 단위, 없으면 hudGroups
-            var roots = new Dictionary<Object, List<Graphic>>();
+            // 가이드 5장 9: 알림 팝업은 상자 전체가 UIPanel (안의 글자는 아래 TextLabel로 한 번 더)
+            var panels = new Dictionary<Object, List<Graphic>>();
             foreach (var g in visible)
             {
+                var popup = g.GetComponentInParent<MMAchievementDisplayItem>();
+                if (popup == null) continue;
+                if (!panels.TryGetValue(popup, out var list)) panels[popup] = list = new List<Graphic>();
+                list.Add(g);
+            }
+            foreach (var kv in panels) yield return new Unit(new Instance("UIPanel", kv.Key), kv.Value);
+
+            // 가이드 5장 8: HUD는 기능 하나 = 인스턴스 하나. 기능 컴포넌트 단위, 없으면 hudGroups
+            var roots = new Dictionary<Object, List<Graphic>>();
+            var groupKeys = new Dictionary<string[], Object>();
+            foreach (var g in visible)
+            {
+                if (g.GetComponentInParent<MMAchievementDisplayItem>() != null) continue;
                 Component root = g.GetComponentInParent<MMProgressBar>();
                 if (root == null) root = g.GetComponentInParent<InventoryDisplay>();
+                if (root == null) root = g.GetComponentInParent<HeartsGUI>();
                 Object key = root;
                 if (key == null)
                 {
-                    var group = hudGroups.FirstOrDefault(names => names.Contains(g.name));
-                    if (group != null) key = visible.First(v => v.name == group[0]);
+                    // 자기 또는 상위 오브젝트 이름이 묶음에 있으면 그 묶음. 처음 찾은 오브젝트가 대표
+                    foreach (var names in hudGroups)
+                    {
+                        var match = Ancestors(g.transform).FirstOrDefault(t => names.Contains(t.name));
+                        if (match == null) continue;
+                        if (!groupKeys.TryGetValue(names, out key)) groupKeys[names] = key = match;
+                        break;
+                    }
                 }
                 if (key == null) continue;
                 if (!roots.TryGetValue(key, out var list)) roots[key] = list = new List<Graphic>();
@@ -102,11 +133,16 @@ namespace GameQa.Extract
                 if (g is Text) yield return new Unit(new Instance("TextLabel", g), new[] { g });
         }
 
+        static IEnumerable<Transform> Ancestors(Transform t)
+        {
+            for (; t != null; t = t.parent) yield return t;
+        }
+
         public IEnumerable<Relation> Relations()
         {
             // 가이드 6장: attachedTo Equipment → Character, represents HealthBar → 대상
             foreach (var w in Object.FindObjectsByType<Weapon>(FindObjectsSortMode.None))
-                if (w.Owner != null) yield return new Relation("attachedTo", new Instance("Equipment", w), new Instance("Character", w.Owner));
+                if (Held(w)) yield return new Relation("attachedTo", new Instance("Equipment", w), new Instance("Character", w.Owner));
             foreach (var (h, _) in HealthBars())
             {
                 var target = h.GetComponent<Character>();
@@ -117,8 +153,8 @@ namespace GameQa.Extract
 
     public static class CorgiCapture
     {
-        // Retro 데모 HUD: 아바타 머리·배경이 기능 하나 (기능 컴포넌트 없음)
-        static readonly string[][] RetroHudGroups = { new[] { "AvatarHead", "AvatarBackground" } };
+        // 데모 HUD 중 기능 컴포넌트가 없는 묶음. Retro: 아바타 머리·배경, RetroAdventure: 점수(배경·아이콘·숫자)
+        static readonly string[][] DemoHudGroups = { new[] { "AvatarHead", "AvatarBackground" }, new[] { "ScoreStars" } };
 
         /// <summary>플레이 모드에서 현재 프레임 추출. 반환: 요약</summary>
         public static string Run(string outDir)
@@ -127,7 +163,7 @@ namespace GameQa.Extract
             var player = LevelManager.Instance.Players[0].GetComponent<CorgiController>();
             var screen = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)
                 .FirstOrDefault(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceCamera)?.worldCamera;
-            return Capture.Run(new CorgiMapping(Camera.main, screen, player, RetroHudGroups), outDir);
+            return Capture.Run(new CorgiMapping(Camera.main, screen, player, DemoHudGroups), outDir);
         }
 
         [MenuItem("GameQA/현재 프레임 추출")]
