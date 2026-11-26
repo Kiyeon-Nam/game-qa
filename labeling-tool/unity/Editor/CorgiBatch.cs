@@ -19,6 +19,8 @@ namespace GameQa.Extract
         const int SpotSamples = 50;
         const int RespawnWaitFrames = 300;
         const int MaxNoSpot = 3;
+        const int FadeWaitFrames = 120;
+        const int CameraWaitFrames = 120;
 
         [System.Serializable] class Entry { public string scene, folder, result; public float x, y; }
         [System.Serializable] class Summary { public List<Entry> frames = new List<Entry>(); public string status; }
@@ -103,6 +105,16 @@ namespace GameQa.Extract
             while (Time.frameCount < until) yield return null;
         }
 
+        /// <summary>추출 준비: FPS 표시 끔, 체력바 없는 적에 체력바 부착</summary>
+        static void Prepare(bool attachHealthBars)
+        {
+            foreach (var fps in Object.FindObjectsByType<MMFPSCounter>(FindObjectsSortMode.None)) fps.gameObject.SetActive(false);
+            if (!attachHealthBars) return;
+            foreach (var c in Object.FindObjectsByType<Character>(FindObjectsSortMode.None))
+                if (c.CharacterType != Character.CharacterTypes.Player && c.GetComponent<Health>() != null && c.GetComponent<MMHealthBar>() == null)
+                    AttachHealthBar(c);
+        }
+
         /// <summary>목숨 제한이 있으면 배치 중 사망이 게임 오버 장면 전환으로 이어지므로 끔 (종료 시 복원)</summary>
         static void NoLivesLimit()
         {
@@ -145,23 +157,26 @@ namespace GameQa.Extract
                 summary.frames.Add(new Entry { scene = scene, result = "skipped: 플레이어 없음" });
                 yield break;
             }
-            // 실행 중 장면 전환에서는 레벨 시작 페이드가 걸리지 않고 남는 경우가 있어 레벨 시작 페이드를 다시 보냄
-            if (Fading())
-            {
-                MMFadeOutEvent.Trigger(level.IntroFadeDuration, level.FadeTween, level.FaderID, false, Player(level).transform.position);
-                foreach (var w in WaitFrames(LoadWaitFrames)) yield return w;
-            }
-            foreach (var fps in Object.FindObjectsByType<MMFPSCounter>(FindObjectsSortMode.None)) fps.gameObject.SetActive(false);
-            if (attachHealthBars)
-                foreach (var c in Object.FindObjectsByType<Character>(FindObjectsSortMode.None))
-                    if (c.CharacterType != Character.CharacterTypes.Player && c.GetComponent<Health>() != null && c.GetComponent<MMHealthBar>() == null)
-                        AttachHealthBar(c);
+            foreach (var w in ClearFade(level)) yield return w;
+            Prepare(attachHealthBars);
 
             var rng = new System.Random(seed ^ StableHash(scene));
             int captured = 0, noSpot = 0;
             for (int attempt = 0; captured < framesPerScene && attempt < framesPerScene * AttemptsPerFrame; attempt++)
             {
-                // 리스폰·캐릭터 교체로 플레이어가 바뀔 수 있어 시도마다 다시 찾음
+                // 사망 후 장면을 다시 불러오는 데모가 있어 시도마다 장면·레벨·플레이어를 다시 확인
+                if (SceneManager.GetActiveScene().path != path)
+                {
+                    summary.frames.Add(new Entry { scene = scene, result = "skipped: 다른 장면으로 전환됨 " + SceneManager.GetActiveScene().name });
+                    yield break;
+                }
+                if (level != LevelManager.Instance)
+                {
+                    level = LevelManager.Instance;
+                    NoLivesLimit();
+                    Prepare(attachHealthBars);
+                }
+                foreach (var w in ClearFade(level)) yield return w;
                 var player = Player(level);
                 if (player == null) { foreach (var w in WaitFrames(SettleFrames)) yield return w; continue; }
                 var controller = player.GetComponent<CorgiController>();
@@ -179,6 +194,13 @@ namespace GameQa.Extract
                 controller.AnchorToGround();
                 controller.SetForce(Vector2.zero);
                 foreach (var w in WaitFrames(SettleFrames)) yield return w;
+                // 카메라가 천천히 따라오는 데모가 있어 카메라가 멈출 때까지 대기
+                for (int i = 0; i < CameraWaitFrames && Camera.main != null; i++)
+                {
+                    var before = Camera.main.transform.position;
+                    yield return null;
+                    if (Camera.main == null || (Camera.main.transform.position - before).sqrMagnitude < 1e-6f) break;
+                }
 
                 if (player == null || Player(level) != player)
                 {
@@ -209,6 +231,8 @@ namespace GameQa.Extract
             if (!controller.State.IsGrounded) return "공중";
             if (!bounds.Contains(new Vector3(player.transform.position.x, player.transform.position.y, bounds.center.z))) return "레벨 경계 밖";
             if (Fading()) return "화면 전체 효과 중";
+            var view = Camera.main != null ? Camera.main.WorldToViewportPoint(controller.ColliderCenterPosition) : Vector3.zero;
+            if (view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f) return "플레이어가 화면 밖";
             int solidOnly = controller.PlatformMask & ~CorgiMapping.OneWayMask(controller);
             if (Physics2D.OverlapBox(controller.ColliderCenterPosition, controller.ColliderSize * 0.9f, 0f, solidOnly) != null) return "지형과 겹침";
             return null;
@@ -229,12 +253,32 @@ namespace GameQa.Extract
         }
 
         /// <summary>화면 전체 효과(페이드, 피격 섬광)가 보이는 중. 화면 전체를 덮어 월드 라벨이 지워지므로 제외</summary>
-        static bool Fading()
+        /// <summary>페이드가 보이면 기다림. 실행 중 장면 전환에서는 레벨 시작 페이드가 걸리지 않고 남는 경우가 있어
+        /// 레벨 시작 페이드를 다시 보내고, 그래도 남으면 페이드가 끝난 상태(정상 플레이의 레벨 시작 직후)로 맞춤</summary>
+        static IEnumerable<object> ClearFade(LevelManager level)
+        {
+            for (int i = 0; i < FadeWaitFrames && Fading(); i++) yield return null;
+            if (!Fading() || level == null) yield break;
+            var player = Player(level);
+            MMFadeOutEvent.Trigger(level.IntroFadeDuration, level.FadeTween, level.FaderID, false, player != null ? player.transform.position : Vector3.zero);
+            foreach (var w in WaitFrames(LoadWaitFrames)) yield return w;
+            if (Fading())
+                foreach (var f in Faders())
+                    foreach (var cg in f.GetComponentsInChildren<CanvasGroup>()) cg.alpha = 0f;
+        }
+
+        static List<Component> Faders()
         {
             var faders = new List<Component>();
             faders.AddRange(Object.FindObjectsByType<MMFader>(FindObjectsSortMode.None));
             faders.AddRange(Object.FindObjectsByType<MMFaderRound>(FindObjectsSortMode.None));
             faders.AddRange(Object.FindObjectsByType<MMFaderDirectional>(FindObjectsSortMode.None));
+            return faders;
+        }
+
+        static bool Fading()
+        {
+            var faders = Faders();
             faders.AddRange(Object.FindObjectsByType<MoreMountains.Feedbacks.MMFlash>(FindObjectsSortMode.None));
             foreach (var f in faders)
                 foreach (var g in f.GetComponentsInChildren<UnityEngine.UI.Graphic>())
