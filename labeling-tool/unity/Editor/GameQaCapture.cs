@@ -39,6 +39,9 @@ namespace GameQa.Extract
         Instance? Classify(Renderer renderer);
         /// <summary>뒤가 비치는 효과(파티클 등): 월드 ID 렌더에서 그리지 않음</summary>
         bool SeeThrough(Renderer renderer);
+        /// <summary>색만 바꾸는 카메라 컴포넌트(후처리 등): ID 렌더에서 끔. OnRenderImage 컴포넌트는 항상 끔.
+        /// 투영·위치를 바꾸는 컴포넌트(픽셀 퍼펙트, 카메라 제어)는 원본과 같은 화면이 되도록 켜 둠</summary>
+        IEnumerable<Behaviour> ColorEffects(Camera camera);
         /// <summary>월드 공간 UI 단위 (개체를 따라다니는 체력바 등). 월드 ID 렌더에 포함</summary>
         IEnumerable<Unit> WorldUnits();
         /// <summary>화면 UI 단위. visible: 보이는 화면 UI Graphic</summary>
@@ -150,7 +153,7 @@ namespace GameQa.Extract
                         }
                     }
                     Canvas.ForceUpdateCanvases();
-                    RenderIds(world, rt);
+                    RenderIds(world, rt, mapping.ColorEffects(world));
                     Save(meta.world_ids);
                 }
                 finally
@@ -183,7 +186,7 @@ namespace GameQa.Extract
                             covered.UnionWith(inUnit);
                             foreach (var g in visible) g.material = inUnit.Contains(g) ? white : black;
                             Canvas.ForceUpdateCanvases();
-                            RenderIds(screen, rt);
+                            RenderIds(screen, rt, mapping.ColorEffects(screen));
                             var name = $"ui_{k++}.png";
                             Save(name);
                             meta.ui.Add(new UiEntry { id = ids.Count + meta.ui.Count + 1, mask = name, @class = u.Instance.Class, engine = PathOf(u.Instance.Owner) });
@@ -191,7 +194,7 @@ namespace GameQa.Extract
                         foreach (var g in visible) if (!covered.Contains(g)) meta.unmapped.Add(PathOf(g));
                         foreach (var g in visible) g.material = white;
                         Canvas.ForceUpdateCanvases();
-                        RenderIds(screen, rt);
+                        RenderIds(screen, rt, mapping.ColorEffects(screen));
                         Save(meta.occluder);
                     }
                     finally
@@ -223,23 +226,22 @@ namespace GameQa.Extract
             cam.targetTexture = null;
         }
 
-        static readonly string[] RenderCallbacks = { "OnRenderImage", "OnPreCull", "OnPreRender", "OnPostRender" };
-
-        /// <summary>렌더 콜백이 있는 카메라 컴포넌트 (후처리·이미지 효과)</summary>
-        static bool IsCameraEffect(MonoBehaviour b)
+        /// <summary>이미지 효과: 렌더 결과의 색을 바꾸는 OnRenderImage 컴포넌트</summary>
+        static bool IsImageEffect(MonoBehaviour b)
         {
-            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-            foreach (var name in RenderCallbacks)
-                for (var t = b.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
-                    if (t.GetMethod(name, flags | System.Reflection.BindingFlags.DeclaredOnly) != null) return true;
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            for (var t = b.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+                if (t.GetMethod("OnRenderImage", flags) != null) return true;
             return false;
         }
 
-        /// <summary>ID 렌더: 검은 배경, 카메라 효과·MSAA·HDR 끔 (색이 섞이거나 바뀌지 않게)</summary>
-        static void RenderIds(Camera cam, RenderTexture rt)
+        /// <summary>ID 렌더: 검은 배경, 색 효과·MSAA·HDR 끔 (색이 섞이거나 바뀌지 않게)</summary>
+        static void RenderIds(Camera cam, RenderTexture rt, IEnumerable<Behaviour> colorEffects)
         {
-            var effects = new List<MonoBehaviour>();
-            foreach (var b in cam.GetComponents<MonoBehaviour>()) if (b.enabled && IsCameraEffect(b)) { b.enabled = false; effects.Add(b); }
+            var effects = new List<Behaviour>();
+            var targets = new HashSet<Behaviour>(colorEffects);
+            foreach (var b in cam.GetComponents<MonoBehaviour>()) if (IsImageEffect(b)) targets.Add(b);
+            foreach (var b in targets) if (b.enabled) { b.enabled = false; effects.Add(b); }
             var (flags, bg, msaa, hdr) = (cam.clearFlags, cam.backgroundColor, cam.allowMSAA, cam.allowHDR);
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;

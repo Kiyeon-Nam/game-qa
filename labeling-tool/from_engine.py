@@ -8,7 +8,7 @@
 - 관계: 가이드 6장 표(온톨로지 태깅 관계)의 주체·대상 클래스가 아니면 에러
 - 여러 추출 폴더: 이미지는 `<폴더 이름>.png`로 복사, 라벨은 파일 하나로 합침
   - meta.json이 없는 폴더는 그 아래 추출 폴더들 (일괄 추출 출력 루트)
-  - 매핑되지 않은 화면 UI(meta의 unmapped)가 있는 폴더는 경고 출력
+  - 매핑되지 않은 화면 UI(meta의 unmapped)가 있는 폴더는 제외 (보이는 UI가 라벨에서 빠지므로)
 
 실행: python -m game_qa.labeling_tool.from_engine <출력 라벨.json> <이미지 폴더> <추출 폴더 ...>
 """
@@ -139,7 +139,8 @@ def main(argv=None):
     for d in folders(args.folders):
         meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
         if meta.get("unmapped"):
-            print(f"경고: {d.name} 매핑되지 않은 화면 UI {len(meta['unmapped'])}개: {', '.join(meta['unmapped'][:5])}", file=sys.stderr)
+            print(f"제외: {d.name} 매핑되지 않은 화면 UI {len(meta['unmapped'])}개: {', '.join(meta['unmapped'][:5])}", file=sys.stderr)
+            continue
         name = f"{d.name}.png"
         shutil.copyfile(d / meta["image"], images / name)
         labels.append(compose(d, name))

@@ -117,16 +117,18 @@ def test_unknown_class_rejected(tmp_path):
 
 
 def test_batch_folders_merged(tmp_path, capsys):
-    """일괄 추출 루트 → 이미지 폴더 이름으로 복사, 이미지·annotation id 이어서, 관계도 따라 이동. 매핑 누락은 경고"""
+    """일괄 추출 루트 → 이미지 폴더 이름으로 복사, 이미지·annotation id 이어서, 관계도 따라 이동.
+    매핑되지 않은 화면 UI가 있는 폴더는 라벨이 불완전해 제외"""
     root = tmp_path / "batch"
-    a, b = root / "corgi_A_00", root / "corgi_B_00"
-    a.mkdir(parents=True)
-    b.mkdir()
+    a, b, c = root / "corgi_A_00", root / "corgi_B_00", root / "corgi_C_00"
+    for d in (a, b, c):
+        d.mkdir(parents=True)
     write(a, [(1, "Character", [box(10, 10, 20, 20)])])
     write(b, [(1, "Character", [box(10, 10, 20, 30)]), (2, "Equipment", [box(20, 20, 30, 25)])], relations=[("attachedTo", 2, 1)])
-    meta = json.loads((b / "meta.json").read_text(encoding="utf-8"))
+    write(c, [(1, "Character", [box(10, 10, 20, 20)])])
+    meta = json.loads((c / "meta.json").read_text(encoding="utf-8"))
     meta["unmapped"] = ["Canvas/Logo"]
-    (b / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    (c / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     out, images = tmp_path / "label.json", tmp_path / "images"
     main([str(out), str(images), str(root)])
     label = json.loads(out.read_text(encoding="utf-8"))
@@ -135,4 +137,4 @@ def test_batch_folders_merged(tmp_path, capsys):
     assert sorted(p.name for p in images.iterdir()) == ["corgi_A_00.png", "corgi_B_00.png"]
     assert [(x["id"], x["image_id"]) for x in label["annotations"]] == [(1, 1), (2, 2), (3, 2)]
     assert label["relations"] == [{"type": "attachedTo", "subject": 3, "object": 2}]
-    assert "corgi_B_00" in capsys.readouterr().err
+    assert "corgi_C_00" in capsys.readouterr().err
