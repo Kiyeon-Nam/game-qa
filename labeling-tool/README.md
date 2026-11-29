@@ -49,7 +49,7 @@
     | HealthBar | `MMHealthBar`가 만든 체력바 |
     | HUDElement | `MMProgressBar`, `InventoryDisplay`, `HeartsGUI` 단위. 기능 컴포넌트가 없는 묶음은 자기·상위 오브젝트 이름으로 지정 (데모: 아바타, 점수) |
     | UIPanel | 알림 팝업(`MMAchievementDisplayItem`) 상자 전체 |
-    | TextLabel | `Text` 컴포넌트 하나 |
+    | TextLabel | 화면 UI의 `Text` 컴포넌트 하나. 월드 공간 캔버스의 글자(데모 설명 글)는 화면 고정이 아니라 칠하지 않음 |
     | 칠하지 않음 | 라인 렌더러, 조준 표시(`WeaponAim` 레티클), 그 외 렌더러 (배경, 장식, 사다리, 물, 가시 등) |
     | 칠하지 않고 가리지도 않음 | 파티클·트레일 렌더러, 시야 원뿔(`MMConeOfVision2D`) (반투명 효과) |
 
@@ -60,4 +60,5 @@
     - 캐릭터 아래의 공격 이펙트 스프라이트(예: 칼 궤적)는 보이는 순간 Character로 칠해짐
     - GroundedObject, ForegroundDecoration은 매핑 없음. UIPanel은 알림 팝업만
     - 콜라이더 없는 장식 그림은 겉모습이 아이템·발판이어도 칠하지 않음 (엔진 기준)
+    - 부착한 체력바 위치는 부착 시점 그림 기준 고정. 여러 부위가 각자 `Character`인 적(RetroAI 보스)은 부위마다 체력바가 붙고 움직이는 부위와 겹칠 수 있음
 - 테스트: `pytest labeling-tool`
