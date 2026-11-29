@@ -9,6 +9,8 @@
 - 설치: [환경 세팅](../README.md#환경-세팅-방법) 후 torch를 실행 환경(CPU·GPU)에 맞게 설치하고 `pip install -r training/requirements.txt`
 - 실행
   - 변환: `python -m game_qa.training.convert <이미지 폴더> <출력 폴더> <라벨.json ...> [--val 0.2] [--seed 0]`
+    - 검증 분할을 따로 둔 경우(평가 장면 분리): `--val-labels <라벨.json ...> --val-images <이미지 폴더>`. 무작위 분할 대신 사용
+    - `data.yaml`의 경로는 절대 경로라 학습할 환경에서 변환
   - 학습: `python -m game_qa.training.train <설정.yaml> <data.yaml> <출력 폴더> [인자=값 ...]`
   - 출력: `<출력 폴더>/<설정 이름>/weights/best.pt`, `best.onnx` (레포에 커밋하지 않음)
 - 테스트: `pytest training`
