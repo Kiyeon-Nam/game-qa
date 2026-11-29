@@ -73,3 +73,22 @@ def test_mismatched_categories_rejected(tmp_path):
     b["categories"][0]["name"] = "Hero"
     with pytest.raises(ValueError):
         convert(tmp_path, tmp_path / "out", [a, b])
+
+
+def test_val_labels_used_as_split(tmp_path):
+    """검증 라벨 지정 시 섞지 않고 라벨 그대로 분할, 검증 이미지는 별도 폴더에서"""
+    train_dir, val_dir = tmp_path / "train", tmp_path / "val"
+    train_dir.mkdir()
+    val_dir.mkdir()
+    a, b = example_labels(), example_labels()
+    extra = dict(a["images"][0], id=2, file_name="example_002.png")
+    a["images"].append(extra)
+    a["annotations"].append(dict(a["annotations"][0], id=99, image_id=2))
+    b["images"][0]["file_name"] = "eval_001.png"
+    touch_images(train_dir, a)
+    touch_images(val_dir, b)
+    convert(train_dir, tmp_path / "out", [a], val=0.5, val_labels=[b], val_image_dir=val_dir)
+    names = lambda s: sorted(p.name for p in (tmp_path / "out" / "images" / s).iterdir())
+    assert names("train") == ["example_001.png", "example_002.png"]
+    assert names("val") == ["eval_001.png"]
+    assert (tmp_path / "out" / "labels" / "val" / "eval_001.txt").read_text(encoding="utf-8")
