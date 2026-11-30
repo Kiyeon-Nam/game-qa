@@ -44,6 +44,12 @@
     "Assets/CorgiEngine/Demos/SuperHipsterBros/HipsterLevel.unity",
     "Assets/CorgiEngine/Demos/TheHunt/TheHunt.unity"
   ],
+  "val": [
+    "Assets/CorgiEngine/Demos/Corgi2D/Sandbox.unity",
+    "Assets/CorgiEngine/Demos/Minimal/MinimalOneWayLevelAutoScrolling.unity",
+    "Assets/CorgiEngine/Demos/Retro/RetroAI.unity",
+    "Assets/CorgiEngine/Demos/RetroAdventure/RetroAdventure3.unity"
+  ],
   "eval": [
     "Assets/CorgiEngine/Demos/Corgi2D/Mountains.unity",
     "Assets/CorgiEngine/Demos/Minimal/FeaturesInventory.unity",
