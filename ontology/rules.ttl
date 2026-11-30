@@ -13,11 +13,13 @@
 #     주체·대상 개념을 만족하는 인스턴스 조합마다 측정값 필요. 인자 순서와 무관한 측정값(gq:symmetric)은 두 방향 중 하나
 #       이런 측정값을 읽는 질의는 두 방향을 모두 읽음 (R-009의 UNION)
 #     gqr:relation이 있으면 그 관계로 이어진 조합만: relation(주체, 대상). 방향이 반대면 [ owl:inverseOf <관계> ]
-# 대상은 결과 메시지로 전달: SHACL 결과 노드의 대상은 focusNode·value 둘뿐이고,
-#   SELECT 변수를 결과에 넣는 sh:resultAnnotation(SHACL 1.2 초안의 선택 기능)은 pySHACL 미지원
-# 결과 메시지 형식: "<규칙 ID> <대상 인스턴스 URI ...>". 대상 순서는 규칙 위반 조건의 변수 순서 (= SELECT 변수 순서)
+# 위반 대상: SHACL 결과 노드의 focusNode(SELECT의 $this)와 value(SELECT의 ?value)
+#   SELECT 변수를 결과에 넣는 sh:resultAnnotation(SHACL 1.2 초안의 선택 기능)은 pySHACL 미지원이라 이 둘만 사용
+#   gqr:rule: 형상이 판정하는 규칙 ID
+#   기본: 결과 하나가 위반 하나. 대상은 focusNode, value(있으면)
+#   gqr:grouped true: 대상이 셋 이상인 형상. focusNode가 같은 결과를 위반 하나로 묶고 value마다 결과 하나
+#   대상 순서: focusNode, 나머지는 인스턴스 id 순
 # 거리가 같은 대상은 인스턴스 id 순으로 앞섬 (id = 인스턴스 URI의 "instance:" 뒤 정수)
-# "|" 뒤의 대상은 순서가 없는 목록 (GROUP_CONCAT). 검증 결과에서 id 순으로 정렬
 
 gqr:prefixes
     sh:declare [ sh:prefix "gq" ; sh:namespace "https://github.com/Kiyeon-Nam/game-qa/ontology#"^^xsd:anyURI ] ,
@@ -28,13 +30,13 @@ gqr:prefixes
 # R-001: Display ∧ World i에 대해 distance(i, e) ≤ search_radius인 Entity e가 없음
 #   제외: touches(i, ScreenBounds), foreground_coverage(i) ≥ foreground_cover_min
 gqr:R-001 a sh:NodeShape ;
+    gqr:rule "R-001" ;
     gqr:param "search_radius", "foreground_cover_min" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ,
                  [ gqr:measurement gq:ForegroundCoverage ; gqr:subject gq:Display, gq:World ] ;
     sh:targetClass gq:Display ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-001 {$this}" ;
         sh:select """
             SELECT $this WHERE {
                 $this a gq:World .
@@ -57,14 +59,14 @@ gqr:R-001 a sh:NodeShape ;
 #   R-003 조건 1의 존재 판정: 가장 가까운 대상 e1(distance d1)과 다른 대상 e2에 대해 d1 / distance(i, e2) ≥ midpoint_ratio인 e2가 있으면
 #   두 번째로 가까운 대상도 조건을 만족하므로 두 번째 대상을 찾지 않음
 gqr:R-002 a sh:NodeShape ;
+    gqr:rule "R-002" ;
     gqr:param "attach_distance", "search_radius", "midpoint_ratio" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ;
     sh:targetClass gq:Display ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-002 {$this} {?e}" ;
         sh:select """
-            SELECT $this ?e WHERE {
+            SELECT $this (?e AS ?value) WHERE {
                 $this a gq:World ; gq:represents ?e .
                 ?m gq:measuredSubject $this ; a gq:Distance ; gq:measuredObject ?e ; gq:value ?d .
                 ?p1 gqr:name "attach_distance" ; gqr:value ?attach .
@@ -82,14 +84,15 @@ gqr:R-002 a sh:NodeShape ;
 # R-003 조건 1: 가장 가까운 대상과의 distance가 attach_distance를 넘는 Display ∧ World i가
 #   가장 가까운 두 대상 e1, e2에 대해 distance(i, e1) / distance(i, e2) ≥ midpoint_ratio
 gqr:R-003-midpoint a sh:NodeShape ;
+    gqr:rule "R-003" ;
+    gqr:grouped true ;
     gqr:param "attach_distance", "midpoint_ratio" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ;
     sh:targetClass gq:Display ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-003 {$this} {?e1} {?e2}" ;
         sh:select """
-            SELECT $this ?e1 ?e2 WHERE {
+            SELECT $this ?value WHERE {
                 $this a gq:World .
                 ?p1 gqr:name "attach_distance" ; gqr:value ?attach .
                 ?p2 gqr:name "midpoint_ratio" ; gqr:value ?ratio .
@@ -108,34 +111,45 @@ gqr:R-003-midpoint a sh:NodeShape ;
                     ?m3 gq:measuredSubject $this ; a gq:Distance ; gq:measuredObject ?e3 ; gq:value ?d3 .
                     FILTER (?e3 != ?e1 && (?d3 < ?d2 || (?d3 = ?d2 && xsd:integer(STRAFTER(STR(?e3), "instance:")) < ?k2)))
                 }
+                ?mv gq:measuredSubject $this ; a gq:Distance ; gq:measuredObject ?value .
+                FILTER (?value = ?e1 || ?value = ?e2)
             }""" ] .
 
 # R-003 조건 2: 한 대상 e에 distance(i, e) ≤ attach_distance인 Display ∧ World 중 같은 하위 개념이 2개 이상
-#   하위 개념: 역할 축에서 Display의 하위 클래스. 대상과 하위 개념마다 위반 1건
+#   하위 개념: 역할 축에서 Display의 하위 클래스. 대상마다 위반 1건, 같은 하위 개념이 2개 이상인 지시 UI 전부가 대상
 gqr:R-003-duplicate a sh:NodeShape ;
+    gqr:rule "R-003" ;
+    gqr:grouped true ;
     gqr:param "attach_distance" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ;
     sh:targetClass gq:Entity ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-003 {$this} | {?displays}" ;
         sh:select """
-            SELECT $this (GROUP_CONCAT(STR(?i); separator=" ") AS ?displays) WHERE {
+            SELECT DISTINCT $this ?value WHERE {
                 ?p gqr:name "attach_distance" ; gqr:value ?attach .
-                ?m gq:measuredObject $this ; a gq:Distance ; gq:value ?d ; gq:measuredSubject ?i .
+                ?m gq:measuredObject $this ; a gq:Distance ; gq:value ?d ; gq:measuredSubject ?value .
                 FILTER (?d <= ?attach)
-                ?i a gq:World, ?k .
-                ?k rdfs:subClassOf gq:Display ; gq:axis "역할" .
-            } GROUP BY $this ?k HAVING (COUNT(?i) >= 2)""" ] .
+                ?value a gq:World, ?k .
+                {
+                    SELECT $this ?k WHERE {
+                        ?q gqr:name "attach_distance" ; gqr:value ?a .
+                        ?n gq:measuredObject $this ; a gq:Distance ; gq:value ?dd ; gq:measuredSubject ?i .
+                        FILTER (?dd <= ?a)
+                        ?i a gq:World, ?k .
+                        ?k rdfs:subClassOf gq:Display ; gq:axis "역할" .
+                    } GROUP BY $this ?k HAVING (COUNT(?i) >= 2)
+                }
+            }""" ] .
 
 # R-004: Character c에 대해 overlap_ratio(c) > char_terrain_overlap_max
 gqr:R-004 a sh:NodeShape ;
+    gqr:rule "R-004" ;
     gqr:param "char_terrain_overlap_max" ;
     gqr:measures [ gqr:measurement gq:OverlapRatio ; gqr:subject gq:Character ] ;
     sh:targetClass gq:Character ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-004 {$this}" ;
         sh:select """
             SELECT $this WHERE {
                 ?m gq:measuredSubject $this ; a gq:OverlapRatio ; gq:value ?v .
@@ -145,12 +159,12 @@ gqr:R-004 a sh:NodeShape ;
 
 # R-005: LooseObject o에 대해 overlap_ratio(o) > item_terrain_overlap_max
 gqr:R-005 a sh:NodeShape ;
+    gqr:rule "R-005" ;
     gqr:param "item_terrain_overlap_max" ;
     gqr:measures [ gqr:measurement gq:OverlapRatio ; gqr:subject gq:LooseObject ] ;
     sh:targetClass gq:LooseObject ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-005 {$this}" ;
         sh:select """
             SELECT $this WHERE {
                 ?m gq:measuredSubject $this ; a gq:OverlapRatio ; gq:value ?v .
@@ -161,13 +175,13 @@ gqr:R-005 a sh:NodeShape ;
 # R-006: GroundedObject o에 대해 support_gap(o) > support_gap_max
 #   제외: foreground_coverage(o) ≥ foreground_cover_min
 gqr:R-006 a sh:NodeShape ;
+    gqr:rule "R-006" ;
     gqr:param "support_gap_max", "foreground_cover_min" ;
     gqr:measures [ gqr:measurement gq:SupportGap ; gqr:subject gq:GroundedObject ] ,
                  [ gqr:measurement gq:ForegroundCoverage ; gqr:subject gq:GroundedObject ] ;
     sh:targetClass gq:GroundedObject ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-006 {$this}" ;
         sh:select """
             SELECT $this WHERE {
                 ?m gq:measuredSubject $this ; a gq:SupportGap ; gq:value ?v .
@@ -182,14 +196,14 @@ gqr:R-006 a sh:NodeShape ;
 
 # R-008: attachedTo(q, c)에 대해 edge_distance(q, c) > equip_gap_max
 gqr:R-008 a sh:NodeShape ;
+    gqr:rule "R-008" ;
     gqr:param "equip_gap_max" ;
     gqr:measures [ gqr:measurement gq:EdgeDistance ; gqr:subject gq:Equipment ; gqr:object gq:Character ; gqr:relation gq:attachedTo ] ;
     sh:targetClass gq:Equipment ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-008 {$this} {?c}" ;
         sh:select """
-            SELECT $this ?c WHERE {
+            SELECT $this (?c AS ?value) WHERE {
                 $this gq:attachedTo ?c .
                 ?m gq:measuredSubject $this ; a gq:EdgeDistance ; gq:measuredObject ?c ; gq:value ?v .
                 ?p gqr:name "equip_gap_max" ; gqr:value ?max .
@@ -199,14 +213,14 @@ gqr:R-008 a sh:NodeShape ;
 # R-009: 두 HUDElement a, b에 대해 hud_overlap_min < mutual_overlap(a, b) < hud_contain_min
 #   측정값 방향과 무관하게 인스턴스 id 순으로 쌍마다 1건
 gqr:R-009 a sh:NodeShape ;
+    gqr:rule "R-009" ;
     gqr:param "hud_overlap_min", "hud_contain_min" ;
     gqr:measures [ gqr:measurement gq:MutualOverlap ; gqr:subject gq:HUDElement ; gqr:object gq:HUDElement ] ;
     sh:targetClass gq:HUDElement ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-009 {$this} {?b}" ;
         sh:select """
-            SELECT $this ?b WHERE {
+            SELECT $this (?b AS ?value) WHERE {
                 { ?m gq:measuredSubject $this ; a gq:MutualOverlap ; gq:measuredObject ?b ; gq:value ?v }
                 UNION
                 { ?m gq:measuredSubject ?b ; a gq:MutualOverlap ; gq:measuredObject $this ; gq:value ?v }
@@ -218,15 +232,15 @@ gqr:R-009 a sh:NodeShape ;
 
 # R-010 조건 1: belongsTo(x, p)인 p에 대해 contain_ratio(p, x) < text_contain_min
 gqr:R-010-contain a sh:NodeShape ;
+    gqr:rule "R-010" ;
     gqr:param "text_contain_min" ;
     gqr:measures [ gqr:measurement gq:ContainRatio ; gqr:subject gq:UIPanel ; gqr:object gq:TextLabel ;
                    gqr:relation [ owl:inverseOf gq:belongsTo ] ] ;
     sh:targetClass gq:TextLabel ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-010 {$this} {?p}" ;
         sh:select """
-            SELECT $this ?p WHERE {
+            SELECT $this (?p AS ?value) WHERE {
                 $this gq:belongsTo ?p .
                 ?m gq:measuredSubject ?p ; a gq:ContainRatio ; gq:measuredObject $this ; gq:value ?v .
                 ?q gqr:name "text_contain_min" ; gqr:value ?min .
@@ -235,23 +249,23 @@ gqr:R-010-contain a sh:NodeShape ;
 
 # R-010 조건 2: belongsTo(x, p)인 p에 대해 touches(x, p)
 gqr:R-010-panel-edge a sh:NodeShape ;
+    gqr:rule "R-010" ;
     sh:targetClass gq:TextLabel ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-010 {$this} {?p}" ;
         sh:select """
-            SELECT $this ?p WHERE {
+            SELECT $this (?p AS ?value) WHERE {
                 $this gq:belongsTo ?p ; gq:touches ?p .
             }""" ] .
 
 # R-010 조건 3: touches(x, ScreenBounds)
 gqr:R-010-screen-edge a sh:NodeShape ;
+    gqr:rule "R-010" ;
     sh:targetClass gq:TextLabel ;
     sh:sparql [
         sh:prefixes gqr:prefixes ;
-        sh:message "R-010 {$this} {?s}" ;
         sh:select """
-            SELECT $this ?s WHERE {
+            SELECT $this (?s AS ?value) WHERE {
                 $this gq:touches ?s .
                 ?s a gq:ScreenBounds .
             }""" ] .

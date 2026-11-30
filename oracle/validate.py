@@ -17,6 +17,7 @@ from game_qa.ontology.game_ui import graph, has, local, superclasses, symmetric_
 from game_qa.oracle.graph import GQ, instance_id, measurement_name, to_graph
 
 GQR = Namespace("https://github.com/Kiyeon-Nam/game-qa/rules#")
+TRUE = Literal(True)
 RULES = Path(__file__).resolve().parents[1] / "ontology" / "rules.ttl"
 
 
@@ -115,10 +116,16 @@ def violations(result, params, store="Oxigraph"):
     if absent:
         raise ValueError(f"측정값 누락: {absent[:5]}")
     _, report, _ = shacl_validate(data_graph(result, params, store), shacl_graph=rules(), inference="none", advanced=True, inplace=True)
+    groups = {}
+    for r in report.subjects(RDF.type, SH.ValidationResult):
+        shape = report.value(r, SH.sourceShape)
+        focus, value = report.value(r, SH.focusNode), report.value(r, SH.value)
+        # 값이 없는 형상의 결과는 value가 비거나 focusNode와 같음
+        value = None if value == focus else value
+        key = (shape, focus) if rules().value(shape, GQR.grouped) == TRUE else (shape, focus, value)
+        groups.setdefault(key, set()).update([instance_id(value)] if value is not None else [])
     found = set()
-    for r in report.subjects(SH.resultSeverity, None):
-        rule, *rest = str(report.value(r, SH.resultMessage)).split()
-        ordered, _, unordered = " ".join(rest).partition("|")
-        targets = [instance_id(t) for t in ordered.split()] + sorted(instance_id(t) for t in unordered.split())
-        found.add((rule, tuple(targets)))
+    for (shape, focus, *_), rest in groups.items():
+        ordered = sorted(rest, key=lambda x: (isinstance(x, str), x if isinstance(x, int) else 0))
+        found.add((str(rules().value(shape, GQR.rule)), (instance_id(focus), *ordered)))
     return sorted(found)
