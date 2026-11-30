@@ -1,7 +1,7 @@
 # 세그멘테이션 모델 및 학습 파이프라인
 
 - 라벨 → YOLO 데이터셋 변환, 학습, ONNX 내보내기 (구축 루프 ②·③·출력)
-- `convert.py`: 라벨(`schemas/label.schema.json`)을 Ultralytics YOLO 세그멘테이션 데이터셋으로 변환, 학습·검증 분할
+- `convert.py`: 라벨(`schemas/label.schema.json`)을 Ultralytics YOLO 세그멘테이션 데이터셋으로 변환, 학습·검증·평가 분할
 - `train.py`: 설정 파일로 학습 후 ONNX 내보내기
 - `configs/`: 모델별 학습 설정. 기본 `yolo11n-seg`, 비교용 `yolo26n-seg`
   - 공통 입력 크기 1280, batch 8. 얇은 UI(체력바·HUD)가 줄어든 입력에서 남도록 함. batch는 GPU 8GB 기준
@@ -10,7 +10,11 @@
 - 설치: [환경 세팅](../README.md#환경-세팅-방법) 후 torch를 실행 환경(CPU·GPU)에 맞게 설치하고 `pip install -r training/requirements.txt`
 - 실행
   - 변환: `python -m game_qa.training.convert <이미지 폴더> <출력 폴더> <라벨.json ...> [--val 0.2] [--seed 0]`
-    - 검증 분할을 따로 둔 경우(평가 장면 분리): `--val-labels <라벨.json ...> --val-images <이미지 폴더>`. 무작위 분할 대신 사용
+    - 검증 분할을 따로 둔 경우: `--val-labels <라벨.json ...> --val-images <이미지 폴더>`. 무작위 분할 대신 사용
+    - 장면 단위 검증: `--val-scenes <장면 목록.json>` (`data/screens/<게임>.json`의 `val`). 학습 라벨을 프레임 이름의 장면으로 나눔. 무작위 분할 대신 사용
+    - 평가 분할: `--test-labels <라벨.json ...> --test-images <이미지 폴더>`. `data.yaml`의 `test`로 변환, 학습·검증에 쓰지 않음
+      - 측정: `yolo segment val model=<best.pt> data=<data.yaml> split=test imgsz=<학습 크기>`
+    - Corgi: `python -m game_qa.training.convert <train_images> <출력> <train_label.json> --val-scenes data/screens/corgi_engine.json --test-labels <eval_label.json> --test-images <eval_images>`
     - `data.yaml`의 경로는 절대 경로라 학습할 환경에서 변환
   - 학습: `python -m game_qa.training.train <설정.yaml> <data.yaml> <출력 폴더> [인자=값 ...]`
   - 출력: `<출력 폴더>/<설정 이름>/weights/best.pt`, `best.onnx` (레포에 커밋하지 않음)
