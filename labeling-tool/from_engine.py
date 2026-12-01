@@ -9,8 +9,12 @@
 - 여러 추출 폴더: 이미지는 `<폴더 이름>.png`로 복사, 라벨은 파일 하나로 합침
   - meta.json이 없는 폴더는 그 아래 추출 폴더들 (일괄 추출 출력 루트)
   - 매핑되지 않은 화면 UI(meta의 unmapped)가 있는 폴더는 제외 (보이는 UI가 라벨에서 빠지므로)
+- 버그 주입 정답(truth.json, unity/Editor/CorgiInject.cs): --truths 폴더에 이미지마다 판정 리포트 형식으로 출력
+  - 대상: (클래스, 엔진 인스턴스 id) → 라벨 인스턴스 id. truth.json이 없는 폴더는 위반 없음
+  - 대상 인스턴스가 라벨에 없는 폴더(보이는 부분이 없거나 작아 빠짐)는 제외
+  - 프레임: (이미지 이름, 0) (oracle/evaluate.py의 라벨 이미지 프레임)
 
-실행: python -m game_qa.labeling_tool.from_engine <출력 라벨.json> <이미지 폴더> <추출 폴더 ...>
+실행: python -m game_qa.labeling_tool.from_engine <출력 라벨.json> <이미지 폴더> <추출 폴더 ...> [--truths <정답 폴더>]
 """
 
 import argparse
@@ -29,6 +33,7 @@ from game_qa.ontology.game_ui import class_ids, tagged_relations
 SPLIT = ("Terrain", "Platform")
 FILLED = ("HUDElement", "UIPanel")
 MIN_SIDE = 4
+SCREEN = "ScreenBounds"
 
 
 def read_mask(path):
@@ -46,6 +51,11 @@ def drop_small(mask):
 
 def compose(folder, file_name=None):
     """추출 폴더 하나 → 이미지 하나짜리 라벨. file_name: 라벨의 이미지 이름 (없으면 meta의 원본 이름)"""
+    return assemble(folder, file_name)[0]
+
+
+def assemble(folder, file_name=None):
+    """compose와 같음. 반환: (라벨, meta id → (라벨 인스턴스 id, 클래스))"""
     d = Path(folder)
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     ids = class_ids()
@@ -103,7 +113,29 @@ def compose(folder, file_name=None):
         "annotations": annotations,
         "categories": [{"id": i, "name": n} for n, i in sorted(ids.items(), key=lambda kv: kv[1])],
         "relations": relations,
-    }
+    }, by_meta
+
+
+def truth(folder, by_meta):
+    """버그 주입 정답(truth.json) → 위반 목록 (대상은 이 이미지의 라벨 인스턴스 id). 대상이 라벨에 없으면 None"""
+    d = Path(folder)
+    if not (d / "truth.json").exists():
+        return []
+    meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    index = {(x["class"], x["instance"]): x["id"] for x in meta["world"] + meta["ui"]}
+    violations = []
+    for v in json.loads((d / "truth.json").read_text(encoding="utf-8"))["violations"]:
+        targets = []
+        for t in v["targets"]:
+            if t["class"] == SCREEN:
+                targets.append(SCREEN)
+                continue
+            mid = index.get((t["class"], t["instance"]))
+            if mid not in by_meta:
+                return None
+            targets.append(by_meta[mid][0])
+        violations.append({"rule": v["rule"], "targets": targets})
+    return violations
 
 
 def merge(labels):
@@ -132,19 +164,35 @@ def main(argv=None):
     parser.add_argument("out")
     parser.add_argument("images")
     parser.add_argument("folders", nargs="+")
+    parser.add_argument("--truths", help="버그 주입 정답 출력 폴더")
     args = parser.parse_args(argv)
     images = Path(args.images)
     images.mkdir(parents=True, exist_ok=True)
-    labels = []
+    labels, truths = [], []
     for d in folders(args.folders):
         meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
         if meta.get("unmapped"):
             print(f"제외: {d.name} 매핑되지 않은 화면 UI {len(meta['unmapped'])}개: {', '.join(meta['unmapped'][:5])}", file=sys.stderr)
             continue
         name = f"{d.name}.png"
+        label, by_meta = assemble(d, name)
+        violations = truth(d, by_meta) if args.truths else []
+        if violations is None:
+            print(f"제외: {d.name} 정답 대상이 라벨에 없음", file=sys.stderr)
+            continue
         shutil.copyfile(d / meta["image"], images / name)
-        labels.append(compose(d, name))
+        labels.append(label)
+        truths.append((name, violations))
     Path(args.out).write_text(json.dumps(merge(labels), ensure_ascii=False), encoding="utf-8")
+    if args.truths:
+        out = Path(args.truths)
+        out.mkdir(parents=True, exist_ok=True)
+        offset = 0
+        for label, (name, violations) in zip(labels, truths):
+            shifted = [{**v, "targets": [t if t == SCREEN else t + offset for t in v["targets"]]} for v in violations]
+            report = {"frame": {"source": name, "index": 0}, "violations": shifted}
+            (out / f"{Path(name).stem}.json").write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+            offset += len(label["annotations"])
     print(f"이미지 {len(labels)}, 인스턴스 {sum(len(x['annotations']) for x in labels)}")
 
 

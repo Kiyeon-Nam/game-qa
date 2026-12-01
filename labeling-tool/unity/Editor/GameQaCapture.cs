@@ -54,8 +54,8 @@ namespace GameQa.Extract
     {
         const float MinAlpha = 0.05f;
 
-        [System.Serializable] class WorldEntry { public int id; public int[] color; public string @class; public string engine; }
-        [System.Serializable] class UiEntry { public int id; public string mask; public string @class; public string engine; }
+        [System.Serializable] class WorldEntry { public int id; public int[] color; public string @class; public string engine; public int instance; }
+        [System.Serializable] class UiEntry { public int id; public string mask; public string @class; public string engine; public int instance; }
         [System.Serializable] class RelationEntry { public string type; public int subject; public int @object; }
         [System.Serializable] class Meta
         {
@@ -110,7 +110,7 @@ namespace GameQa.Extract
                         id = ids.Count + 1;
                         ids[key] = id;
                         var c = IdColor(id);
-                        meta.world.Add(new WorldEntry { id = id, color = new int[] { c.r, c.g, c.b }, @class = x.Class, engine = engine });
+                        meta.world.Add(new WorldEntry { id = id, color = new int[] { c.r, c.g, c.b }, @class = x.Class, engine = engine, instance = x.Owner.GetInstanceID() });
                     }
                     return id;
                 }
@@ -189,7 +189,7 @@ namespace GameQa.Extract
                             RenderIds(screen, rt, mapping.ColorEffects(screen));
                             var name = $"ui_{k++}.png";
                             Save(name);
-                            meta.ui.Add(new UiEntry { id = ids.Count + meta.ui.Count + 1, mask = name, @class = u.Instance.Class, engine = PathOf(u.Instance.Owner) });
+                            meta.ui.Add(new UiEntry { id = ids.Count + meta.ui.Count + 1, mask = name, @class = u.Instance.Class, engine = PathOf(u.Instance.Owner), instance = u.Instance.Owner.GetInstanceID() });
                         }
                         foreach (var g in visible) if (!covered.Contains(g)) meta.unmapped.Add(PathOf(g));
                         foreach (var g in visible) g.material = white;
@@ -255,7 +255,8 @@ namespace GameQa.Extract
             }
         }
 
-        static string PathOf(Object o)
+        /// <summary>엔진 오브젝트 경로 (meta의 engine)</summary>
+        public static string PathOf(Object o)
         {
             var t = o is Component c ? c.transform : (o as GameObject)?.transform;
             if (t == null) return o.name;
