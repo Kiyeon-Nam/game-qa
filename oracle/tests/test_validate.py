@@ -71,6 +71,16 @@ def test_r003_display_between_two_targets():
     assert violations(f, PARAMS) == [("R-003", (1, 2, 3))]
 
 
+def test_r003_attached_bar_is_not_between_targets():
+    """가장 가까운 대상에 붙어 있으면(attach_distance 이하) 다른 대상과 거리 비가 커도 조건 1 아님"""
+    f = frame(
+        [(1, "HealthBar"), (2, "Character"), (3, "Character")],
+        relations=[("represents", 1, 2)],
+        measurements=[("distance", [1, 2], 0.3), ("distance", [1, 3], 0.35), ("foreground_coverage", [1], 0.0)],
+    )
+    assert violations(f, PARAMS) == []
+
+
 def test_r003_two_bars_on_one_target():
     f = frame(
         [(1, "HealthBar"), (2, "HealthBar"), (3, "Character")],
