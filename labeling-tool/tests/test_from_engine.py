@@ -24,13 +24,13 @@ def write(folder, world, ui=(), relations=(), occluder=None):
     for i, cls, masks in world:
         for m in masks:
             rgb[m] = color(i)
-        entries.append({"id": i, "color": color(i), "class": cls, "engine": f"e{i}"})
+        entries.append({"id": i, "color": color(i), "class": cls, "engine": f"e{i}", "instance": 100 + i})
     Image.fromarray(rgb).save(folder / "ids.png")
     Image.fromarray(np.zeros((H, W, 3), np.uint8)).save(folder / "frame.png")
     ui_entries = []
     for i, cls, m in ui:
         Image.fromarray(m.astype(np.uint8) * 255).save(folder / f"ui_{i}.png")
-        ui_entries.append({"id": i, "mask": f"ui_{i}.png", "class": cls, "engine": f"u{i}"})
+        ui_entries.append({"id": i, "mask": f"ui_{i}.png", "class": cls, "engine": f"u{i}", "instance": 100 + i})
     meta = {"image": "frame.png", "world_ids": "ids.png", "occluder": "", "width": W, "height": H,
             "world": entries, "ui": ui_entries, "relations": [dict(zip(("type", "subject", "object"), r)) for r in relations]}
     if occluder is not None:
@@ -138,3 +138,39 @@ def test_batch_folders_merged(tmp_path, capsys):
     assert [(x["id"], x["image_id"]) for x in label["annotations"]] == [(1, 1), (2, 2), (3, 2)]
     assert label["relations"] == [{"type": "attachedTo", "subject": 3, "object": 2}]
     assert "corgi_C_00" in capsys.readouterr().err
+
+
+def write_truth(folder, *violations):
+    """violations: (규칙, [(클래스, 엔진 인스턴스 id) 또는 "ScreenBounds"]) 목록"""
+    truth = {"violations": [{"rule": r, "targets": [{"class": "ScreenBounds", "engine": "", "instance": 0} if t == "ScreenBounds" else {"class": t[0], "engine": "", "instance": t[1]} for t in ts]} for r, ts in violations]}
+    (folder / "truth.json").write_text(json.dumps(truth), encoding="utf-8")
+
+
+def test_truths_mapped_to_label_ids(tmp_path, capsys):
+    """주입 정답 → 판정 리포트 형식. 대상은 합친 라벨의 인스턴스 id, 정답 없는 폴더는 위반 없음.
+    대상 인스턴스가 라벨에서 빠진 폴더는 정답이 불완전해 제외"""
+    root = tmp_path / "batch"
+    a, b, c, d = (root / n for n in ("corgi_A_00", "corgi_A_00_R-002", "corgi_A_00_R-010", "corgi_A_00_R-004"))
+    for x in (a, b, c, d):
+        x.mkdir(parents=True)
+    write(a, [(1, "Character", [box(10, 10, 20, 20)])])
+    write(b, [(1, "Character", [box(10, 10, 20, 30)]), (2, "HealthBar", [box(10, 0, 20, 4)])])
+    write_truth(b, ("R-002", [("HealthBar", 102), ("Character", 101)]))
+    write(c, [(1, "Character", [box(10, 10, 20, 20)])], ui=[(2, "TextLabel", box(0, 0, 10, 5))])
+    write_truth(c, ("R-010", [("TextLabel", 102), "ScreenBounds"]))
+    write(d, [(1, "Character", [box(10, 10, 11, 11)])])
+    write_truth(d, ("R-004", [("Character", 101)]))
+    truths = tmp_path / "truths"
+    main([str(tmp_path / "label.json"), str(tmp_path / "images"), str(root), "--truths", str(truths)])
+    schema = json.loads((ROOT / "schemas" / "report.schema.json").read_text(encoding="utf-8"))
+    got = {}
+    for f in sorted(truths.iterdir()):
+        r = json.loads(f.read_text(encoding="utf-8"))
+        jsonschema.validate(r, schema)
+        got[f.stem] = (r["frame"], r["violations"])
+    assert got == {
+        "corgi_A_00": ({"source": "corgi_A_00.png", "index": 0}, []),
+        "corgi_A_00_R-002": ({"source": "corgi_A_00_R-002.png", "index": 0}, [{"rule": "R-002", "targets": [3, 2]}]),
+        "corgi_A_00_R-010": ({"source": "corgi_A_00_R-010.png", "index": 0}, [{"rule": "R-010", "targets": [5, "ScreenBounds"]}]),
+    }
+    assert "corgi_A_00_R-004" in capsys.readouterr().err

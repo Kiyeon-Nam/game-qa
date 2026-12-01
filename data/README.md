@@ -13,7 +13,7 @@
 | [Unity 2D Game Kit](https://assetstore.unity.com/packages/slug/107098) | Unity Asset Store EULA | Unity Asset Store EULA | 공개 | 신규 적용용 후보 |
 
 - 학습용: 세그멘테이션 학습 데이터
-- 버그 주입용: 소스를 수정해 버그를 넣은 평가 데이터
+- 버그 주입용: 실행 중 오브젝트를 옮겨 버그를 넣은 평가 데이터. 주입과 동시에 정답 위반 기록 (`labeling-tool/README.md`)
 - 신규 적용용: 학습·임계값 조정에 쓰지 않고 신규 게임 적용 효과 측정에 사용
 
 ## 폴더 구성

@@ -39,7 +39,8 @@ namespace GameQa.Extract
         /// <param name="scenes">장면 에셋 경로</param>
         /// <param name="framesPerScene">장면마다 추출할 프레임 수</param>
         /// <param name="attachHealthBars">체력바 없는 적에 MMHealthBar를 실행 중 부착 (씬 파일은 그대로)</param>
-        public static void Start(string[] scenes, string outRoot, int framesPerScene, int seed = 0, bool attachHealthBars = true, string game = "corgi")
+        /// <param name="inject">정상 프레임마다 버그 주입 프레임도 추출 (CorgiInject)</param>
+        public static void Start(string[] scenes, string outRoot, int framesPerScene, int seed = 0, bool attachHealthBars = true, string game = "corgi", bool inject = false)
         {
             if (!EditorApplication.isPlaying) throw new System.InvalidOperationException("플레이 모드에서 실행");
             if (pending != null) throw new System.InvalidOperationException("실행 중: " + Status);
@@ -47,7 +48,7 @@ namespace GameQa.Extract
             Directory.CreateDirectory(root);
             summary = new Summary();
             pending = new Queue<string>(scenes);
-            sceneJob = path => RunScene(path, framesPerScene, seed, attachHealthBars, game).GetEnumerator();
+            sceneJob = path => RunScene(path, framesPerScene, seed, attachHealthBars, game, inject).GetEnumerator();
             job = null;
             EditorApplication.update += Step;
             Status = "started";
@@ -55,12 +56,12 @@ namespace GameQa.Extract
 
         [System.Serializable] class Config { public string game; public int frames_per_scene, seed; public string[] train, eval; }
 
-        /// <summary>장면 목록 파일(data/screens/corgi_engine.json)의 분할 하나를 추출. split: train 또는 eval</summary>
-        public static void StartFromConfig(string configPath, string split, string outRoot)
+        /// <summary>장면 목록 파일(data/screens/corgi_engine.json)의 분할 하나를 추출. split: train 또는 eval. inject: 버그 주입 프레임도 추출</summary>
+        public static void StartFromConfig(string configPath, string split, string outRoot, bool inject = false)
         {
             var c = JsonUtility.FromJson<Config>(File.ReadAllText(configPath));
             var scenes = split == "train" ? c.train : split == "eval" ? c.eval : throw new System.ArgumentException("split: train 또는 eval");
-            Start(scenes, outRoot, c.frames_per_scene, c.seed, true, c.game);
+            Start(scenes, outRoot, c.frames_per_scene, c.seed, true, c.game, inject);
         }
 
         public static void Stop() => Finish("stopped");
@@ -151,7 +152,7 @@ namespace GameQa.Extract
         static Character Player(LevelManager level) =>
             level != null && level.Players != null && level.Players.Count > 0 ? level.Players[0] : null;
 
-        static IEnumerable<object> RunScene(string path, int framesPerScene, int seed, bool attachHealthBars, string game)
+        static IEnumerable<object> RunScene(string path, int framesPerScene, int seed, bool attachHealthBars, string game, bool inject)
         {
             var scene = Path.GetFileNameWithoutExtension(path);
             Status = $"{scene}: loading";
@@ -236,6 +237,9 @@ namespace GameQa.Extract
                 entry.folder = $"{game}_{scene}_{captured:00}";
                 entry.result = "ok: " + CorgiCapture.Run(Path.Combine(root, entry.folder));
                 summary.frames.Add(entry);
+                if (inject)
+                    foreach (var (folder, result) in CorgiInject.Run(root, entry.folder))
+                        summary.frames.Add(new Entry { scene = scene, folder = folder, result = result, x = entry.x, y = entry.y });
                 captured++;
             }
         }
