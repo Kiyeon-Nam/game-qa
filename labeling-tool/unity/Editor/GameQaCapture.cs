@@ -175,7 +175,6 @@ namespace GameQa.Extract
                     var own = new List<(Graphic, Material)>();
                     foreach (var g in visible) own.Add((g, OwnMaterial(g)));
                     var white = Solid(new Color32(255, 255, 255, 255));
-                    var black = Solid(new Color32(0, 0, 0, 255));
                     try
                     {
                         int k = 0;
@@ -184,7 +183,12 @@ namespace GameQa.Extract
                         {
                             var inUnit = new HashSet<Graphic>(u.Graphics);
                             covered.UnionWith(inUnit);
-                            foreach (var g in visible) g.material = inUnit.Contains(g) ? white : black;
+                            // 가이드 2-3: 다른 UI는 그리지 않아 가려진 부분까지 단위 전체 영역
+                            foreach (var g in visible)
+                            {
+                                g.material = white;
+                                g.canvasRenderer.cull = !inUnit.Contains(g);
+                            }
                             Canvas.ForceUpdateCanvases();
                             RenderIds(screen, rt, mapping.ColorEffects(screen));
                             var name = $"ui_{k++}.png";
@@ -192,14 +196,14 @@ namespace GameQa.Extract
                             meta.ui.Add(new UiEntry { id = ids.Count + meta.ui.Count + 1, mask = name, @class = u.Instance.Class, engine = PathOf(u.Instance.Owner), instance = u.Instance.Owner.GetInstanceID() });
                         }
                         foreach (var g in visible) if (!covered.Contains(g)) meta.unmapped.Add(PathOf(g));
-                        foreach (var g in visible) g.material = white;
+                        foreach (var g in visible) g.canvasRenderer.cull = false;
                         Canvas.ForceUpdateCanvases();
                         RenderIds(screen, rt, mapping.ColorEffects(screen));
                         Save(meta.occluder);
                     }
                     finally
                     {
-                        foreach (var (g, m) in own) g.material = m;
+                        foreach (var (g, m) in own) { g.material = m; g.canvasRenderer.cull = false; }
                     }
                 }
                 File.WriteAllText(Path.Combine(outDir, "meta.json"), JsonUtility.ToJson(meta, true));
