@@ -136,7 +136,8 @@ namespace GameQa.Extract
                             continue;
                         }
                         var x = mapping.Classify(r);
-                        var m = IdMaterial(x.HasValue ? IdOf(x.Value, PathOf(x.Value.Owner)) : 0);
+                        // 렌더러마다 재질 하나: 텍스처가 다른 스프라이트가 재질을 공유하면 URP는 한 텍스처로 그려 알파가 틀어짐
+                        var m = Solid(IdColor(x.HasValue ? IdOf(x.Value, PathOf(x.Value.Owner)) : 0));
                         renderers.Add((r, r.sharedMaterials));
                         var swapped = new Material[r.sharedMaterials.Length];
                         for (int i = 0; i < swapped.Length; i++) swapped[i] = m;
@@ -188,6 +189,8 @@ namespace GameQa.Extract
                             {
                                 g.material = white;
                                 g.canvasRenderer.cull = !inUnit.Contains(g);
+                                // 가려졌다 다시 그려지는 Graphic은 같은 재질 대입으로는 다시 빌드되지 않아 이전 재질로 그려짐
+                                g.SetMaterialDirty();
                             }
                             Canvas.ForceUpdateCanvases();
                             RenderIds(screen, rt, mapping.ColorEffects(screen));
@@ -196,7 +199,11 @@ namespace GameQa.Extract
                             meta.ui.Add(new UiEntry { id = ids.Count + meta.ui.Count + 1, mask = name, @class = u.Instance.Class, engine = PathOf(u.Instance.Owner), instance = u.Instance.Owner.GetInstanceID() });
                         }
                         foreach (var g in visible) if (!covered.Contains(g)) meta.unmapped.Add(PathOf(g));
-                        foreach (var g in visible) g.canvasRenderer.cull = false;
+                        foreach (var g in visible)
+                        {
+                            g.canvasRenderer.cull = false;
+                            g.SetMaterialDirty();
+                        }
                         Canvas.ForceUpdateCanvases();
                         RenderIds(screen, rt, mapping.ColorEffects(screen));
                         Save(meta.occluder);

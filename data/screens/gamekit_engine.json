@@ -1,0 +1,12 @@
+{
+  "game": "gamekit",
+  "frames_per_scene": 20,
+  "seed": 0,
+  "eval": [
+    "Assets/2DGamekit/Scenes/Zone1.unity",
+    "Assets/2DGamekit/Scenes/Zone2.unity",
+    "Assets/2DGamekit/Scenes/Zone3.unity",
+    "Assets/2DGamekit/Scenes/Zone4.unity",
+    "Assets/2DGamekit/Scenes/Zone5.unity"
+  ]
+}
