@@ -129,6 +129,19 @@ def test_rules():
         assert str(rules.value(shape, gqr.rule)) == name[:5], name
 
 
+def test_rule_premises():
+    """규칙 md의 전제가 형상의 gqr:premise와 같고, 전제 목록에 있음"""
+    rules = rdflib.Graph().parse(ROOT / "rules.ttl")
+    gqr = Namespace("https://github.com/Kiyeon-Nam/game-qa/rules#")
+    table = md("1_rules/README.md").split("## 전제 목록")[1].split("\n## ")[0]
+    listed = {r[0] for r in rows(table, 2)[1:]}
+    for shape, rule in rules.subject_objects(gqr.rule):
+        line = re.search(r"^- 전제: (.+)$", md(f"1_rules/{rule}.md"), re.M).group(1)
+        expected = set() if line == "없음" else set(re.findall(r"P-\d{2}", line))
+        assert {str(p) for p in rules.objects(shape, gqr.premise)} == expected, local(shape)
+        assert expected <= listed, rule
+
+
 def test_rule_targets():
     """형상의 SELECT 변수가 validate.py가 읽는 대상과 맞음: $this, 대상이 둘 이상이면 ?value
     - gqr:grouped는 true만, ?value가 있는 형상에만"""

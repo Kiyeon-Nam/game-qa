@@ -9,6 +9,7 @@
 # 파라미터는 검증 시 데이터로 추가: [] gqr:name "<파라미터>" ; gqr:value <값>
 # 형상마다 질의가 읽는 값을 선언. 검증 전에 누락을 확인 (빠지면 위반이 조용히 바뀜)
 #   gqr:param: 파라미터 이름
+#   gqr:premise: 규칙의 전제 ID (ontology/1_rules/README.md 전제 목록). 게임별 매핑에서 전제가 성립하지 않으면 판정하지 않음
 #   gqr:measures: 측정값. gqr:measurement 측정값 클래스, gqr:subject·gqr:object 인자의 개념 (값이 여럿이면 모두 만족)
 #     주체·대상 개념을 만족하는 인스턴스 조합마다 측정값 필요. 인자 순서와 무관한 측정값(gq:symmetric)은 두 방향 중 하나
 #       이런 측정값을 읽는 질의는 두 방향을 모두 읽음 (R-009의 UNION)
@@ -31,6 +32,7 @@ gqr:prefixes
 #   제외: touches(i, ScreenBounds), foreground_coverage(i) ≥ foreground_cover_min
 gqr:R-001 a sh:NodeShape ;
     gqr:rule "R-001" ;
+    gqr:premise "P-01" ;
     gqr:param "search_radius", "foreground_cover_min" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ,
                  [ gqr:measurement gq:ForegroundCoverage ; gqr:subject gq:Display, gq:World ] ;
@@ -60,6 +62,7 @@ gqr:R-001 a sh:NodeShape ;
 #   두 번째로 가까운 대상도 조건을 만족하므로 두 번째 대상을 찾지 않음
 gqr:R-002 a sh:NodeShape ;
     gqr:rule "R-002" ;
+    gqr:premise "P-01" ;
     gqr:param "attach_distance", "search_radius", "midpoint_ratio" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ;
     sh:targetClass gq:Display ;
@@ -85,6 +88,7 @@ gqr:R-002 a sh:NodeShape ;
 #   가장 가까운 두 대상 e1, e2에 대해 distance(i, e1) / distance(i, e2) ≥ midpoint_ratio
 gqr:R-003-midpoint a sh:NodeShape ;
     gqr:rule "R-003" ;
+    gqr:premise "P-01" ;
     gqr:grouped true ;
     gqr:param "attach_distance", "midpoint_ratio" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ;
@@ -119,6 +123,7 @@ gqr:R-003-midpoint a sh:NodeShape ;
 #   하위 개념: 역할 축에서 Display의 하위 클래스. 대상마다 위반 1건, 같은 하위 개념이 2개 이상인 지시 UI 전부가 대상
 gqr:R-003-duplicate a sh:NodeShape ;
     gqr:rule "R-003" ;
+    gqr:premise "P-01" ;
     gqr:grouped true ;
     gqr:param "attach_distance" ;
     gqr:measures [ gqr:measurement gq:Distance ; gqr:subject gq:Display, gq:World ; gqr:object gq:Entity ] ;
@@ -145,6 +150,7 @@ gqr:R-003-duplicate a sh:NodeShape ;
 # R-004: Character c에 대해 overlap_ratio(c) > char_terrain_overlap_max
 gqr:R-004 a sh:NodeShape ;
     gqr:rule "R-004" ;
+    gqr:premise "P-03" ;
     gqr:param "char_terrain_overlap_max" ;
     gqr:measures [ gqr:measurement gq:OverlapRatio ; gqr:subject gq:Character ] ;
     sh:targetClass gq:Character ;
@@ -160,6 +166,7 @@ gqr:R-004 a sh:NodeShape ;
 # R-005: LooseObject o에 대해 overlap_ratio(o) > item_terrain_overlap_max
 gqr:R-005 a sh:NodeShape ;
     gqr:rule "R-005" ;
+    gqr:premise "P-03" ;
     gqr:param "item_terrain_overlap_max" ;
     gqr:measures [ gqr:measurement gq:OverlapRatio ; gqr:subject gq:LooseObject ] ;
     sh:targetClass gq:LooseObject ;
@@ -176,6 +183,7 @@ gqr:R-005 a sh:NodeShape ;
 #   제외: foreground_coverage(o) ≥ foreground_cover_min
 gqr:R-006 a sh:NodeShape ;
     gqr:rule "R-006" ;
+    gqr:premise "P-02" ;
     gqr:param "support_gap_max", "foreground_cover_min" ;
     gqr:measures [ gqr:measurement gq:SupportGap ; gqr:subject gq:GroundedObject ] ,
                  [ gqr:measurement gq:ForegroundCoverage ; gqr:subject gq:GroundedObject ] ;

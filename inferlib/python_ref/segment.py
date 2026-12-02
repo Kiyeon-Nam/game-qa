@@ -5,7 +5,7 @@
 - 마스크는 원본 이미지 크기로 복원 후 infer_frame에 전달
 - 프레임: source·index를 받지 않으면 이미지 파일 이름과 0
 
-실행: python -m game_qa.inferlib.segment <모델.onnx> <파라미터.json> <출력 폴더> <이미지 ...> [--score 0.25]
+실행: python -m game_qa.inferlib.segment <모델.onnx> <게임별 매핑.json> <출력 폴더> <이미지 ...> [--score 0.25]
   --score: 점수 임계값. 기본값은 Ultralytics 기본값
 """
 
@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from game_qa.inferlib.infer import PARAMS, infer_frame
+from game_qa.ontology import mapping
 from game_qa.ontology.game_ui import class_ids
 
 
@@ -51,12 +52,12 @@ def segment(model, image_path, params, score=0.25, source=None, index=0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("model")
-    parser.add_argument("params")
+    parser.add_argument("mapping")
     parser.add_argument("out_dir")
     parser.add_argument("images", nargs="+")
     parser.add_argument("--score", type=float, default=0.25)
     args = parser.parse_args()
-    params = json.loads(Path(args.params).read_text(encoding="utf-8"))
+    params = mapping.load(args.mapping)["params"]
     missing = [k for k in PARAMS if k not in params]
     if missing:
         sys.exit(f"파라미터 누락: {', '.join(missing)}")

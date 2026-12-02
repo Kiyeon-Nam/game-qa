@@ -1,6 +1,6 @@
 """인스턴스 마스크에서 추론 결과(schemas/inference.schema.json) 생성
 
-라벨 파일로 실행: python -m game_qa.inferlib.infer <라벨.json> <파라미터.json> <출력 폴더>
+라벨 파일로 실행: python -m game_qa.inferlib.infer <라벨.json> <게임별 매핑.json> <출력 폴더>
 """
 
 import json
@@ -12,6 +12,7 @@ import numpy as np
 
 from game_qa.inferlib import measurements, relations
 from game_qa.inferlib.masks import decode, encode
+from game_qa.ontology import mapping
 from game_qa.ontology.game_ui import has
 
 PARAMS = ("search_radius", "fg_search_radius", "support_gap_max")
@@ -122,9 +123,9 @@ def from_labels(labels, params):
         yield infer_frame(frame, instances, params)
 
 
-def main(label_path, params_path, out_dir):
+def main(label_path, mapping_path, out_dir):
     labels = json.loads(Path(label_path).read_text(encoding="utf-8"))
-    params = json.loads(Path(params_path).read_text(encoding="utf-8"))
+    params = mapping.load(mapping_path)["params"]
     missing = [k for k in PARAMS if k not in params]
     if missing:
         sys.exit(f"파라미터 누락: {', '.join(missing)}")

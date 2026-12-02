@@ -97,7 +97,9 @@ ontology/
 ├── 3_relations.md   [절차 6] 관계, 측정값
 ├── game_ui.ttl      [절차 5, 6] 온톨로지 파일 (OWL). 개념, 라벨링 클래스, 관계, 측정값 정의
 ├── game_ui.py       온톨로지 파일 읽기: 상위 개념, 라벨링 클래스, 태깅 관계 (game_qa.ontology)
+├── mapping.py       게임별 매핑 읽기, 판정할 규칙 (game_qa.ontology.mapping)
 ├── rules.ttl        [절차 3, 4] 규칙 SHACL 형상 (SHACL-SPARQL). 형상마다 읽는 파라미터·측정값 선언. 파라미터 값은 검증 시 데이터로 추가
 ├── tests/           md와 온톨로지 파일 정의 일치 테스트
-└── mappings/        [절차 7] 게임별 매핑. 첫 매핑 작성 시 생성
+└── mappings/        [절차 7] 게임별 매핑 (<게임>.json). 전제 성립 여부(premises), 파라미터(params)
+                     화면 요소 → 개념 연결은 엔진 추출 매핑(labeling-tool/unity/Editor)
 ```
