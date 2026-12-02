@@ -1,6 +1,6 @@
-# 기본 모델. model·imgsz·batch 외 인자는 Ultralytics 기본값
+# 비교용 모델. model·imgsz·batch 외 인자는 Ultralytics 기본값
 model: yolo11n-seg.pt
 seed: 0
-# 얇은 UI(체력바·HUD) 보존 (#61). batch는 GPU 8GB 기준
+# 선정 모델과 같은 입력 조건
 imgsz: 1280
 batch: 8
