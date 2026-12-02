@@ -12,11 +12,11 @@
 - 설치: [환경 세팅](../README.md#환경-세팅-방법) 후 `pip install -r oracle/requirements.txt`
 - 프레임 추출: `python -m game_qa.oracle.frames <출력 폴더> <영상·이미지 ...> [--step 1]`
   - 출력: 프레임 이미지, frames.json (file, source, index)
-- 실행: `python -m game_qa.oracle.report <파라미터.json> <출력 폴더> <추론 결과.json ...>`
-  - 파라미터 파일: `ontology/1_rules/README.md` 임계값 목록의 값을 담은 JSON. 규칙이 읽는 파라미터가 빠지면 에러
+- 실행: `python -m game_qa.oracle.report <게임별 매핑.json> <출력 폴더> <추론 결과.json ...>`
+  - 게임별 매핑: `ontology/mappings/`. 전제가 성립하는 규칙만 판정. 판정하는 규칙이 읽는 파라미터가 빠지면 에러
 - 시각화: `python -m game_qa.oracle.visualize <원본 이미지> <추론 결과.json> <리포트.json> <출력 이미지>`
-- 전체 실행: `python -m game_qa.oracle.run <모델.onnx> <파라미터.json> <출력 폴더> <영상·이미지 ...> [--step 1] [--score 0.25]`
-  - 파라미터 파일: 추론(`inferlib/README.md`)과 규칙이 읽는 값을 함께 담은 JSON
+- 전체 실행: `python -m game_qa.oracle.run <모델.onnx> <게임별 매핑.json> <출력 폴더> <영상·이미지 ...> [--step 1] [--score 0.25]`
+  - 게임별 매핑의 파라미터: 추론(`inferlib/README.md`)과 규칙이 읽는 값
   - 추가 설치: `training/README.md`의 학습 환경, `inferlib/python_ref/requirements.txt`
   - 출력: frames/, results/(추론 결과), reports/(리포트), images/(시각화)
 - 평가: `python -m game_qa.oracle.evaluate <정답 폴더> <리포트 폴더> [--labels <라벨.json> --results <추론 결과 폴더>]`

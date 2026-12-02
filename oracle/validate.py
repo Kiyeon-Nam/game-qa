@@ -4,6 +4,7 @@
   (rdflib 기본 저장소는 조인이 많은 규칙에서 프레임 하나에 수십 초 이상)
 - 상위 개념: 검증 시 추론 대신 인스턴스·측정값 타입을 상위 개념(game_qa.ontology)으로 미리 펼침
 - 검증 전 확인: 규칙 형상이 선언한 파라미터·측정값의 누락 (빠지면 위반이 조용히 바뀜)
+- 판정할 규칙만 검증 가능 (게임별 매핑의 전제, game_qa.ontology.mapping). 나머지 형상은 sh:deactivated
 """
 
 from functools import cache
@@ -26,6 +27,25 @@ def rules():
     return Graph().parse(RULES)
 
 
+def shapes_of(active):
+    """판정할 규칙의 형상. active가 None이면 전부"""
+    g = rules()
+    return [s for s, r in g.subject_objects(GQR.rule) if active is None or str(r) in active]
+
+
+@cache
+def shapes_graph(active):
+    """active 밖의 형상을 끈 규칙 그래프"""
+    if active is None:
+        return rules()
+    g = Graph()
+    for t in rules():
+        g.add(t)
+    for s in set(g.subjects(GQR.rule)) - set(shapes_of(active)):
+        g.add((s, SH.deactivated, TRUE))
+    return g
+
+
 def data_graph(result, params, store="Oxigraph"):
     g = Graph(store=store)
     for t in to_graph(result):
@@ -45,9 +65,9 @@ def data_graph(result, params, store="Oxigraph"):
     return g
 
 
-def required_params():
-    """규칙 형상이 선언한 파라미터 이름 (gqr:param)"""
-    return {str(p) for p in rules().objects(None, GQR.param)}
+def required_params(active=None):
+    """판정할 규칙의 형상이 선언한 파라미터 이름 (gqr:param)"""
+    return {str(p) for s in shapes_of(active) for p in rules().objects(s, GQR.param)}
 
 
 def relation(node):
@@ -60,8 +80,8 @@ def relation(node):
 
 
 @cache
-def required_measurements():
-    """규칙 형상이 선언한 측정값 (gqr:measures). (측정값 이름, 주체 개념, 대상 개념, 관계) 집합"""
+def required_measurements(active=None):
+    """판정할 규칙의 형상이 선언한 측정값 (gqr:measures). (측정값 이름, 주체 개념, 대상 개념, 관계) 집합"""
     g = rules()
     return {
         (
@@ -70,12 +90,13 @@ def required_measurements():
             frozenset(map(local, g.objects(n, GQR.object))),
             relation(g.value(n, GQR.relation)),
         )
-        for n in g.objects(None, GQR.measures)
+        for s in shapes_of(active)
+        for n in g.objects(s, GQR.measures)
     }
 
 
-def missing_measurements(result):
-    """규칙이 선언한 측정값 중 추론 결과에 없는 것. (측정값 이름, 인자) 목록, 이름·인자 순"""
+def missing_measurements(result, active=None):
+    """판정할 규칙이 선언한 측정값 중 추론 결과에 없는 것. (측정값 이름, 인자) 목록, 이름·인자 순"""
     have = {(m["name"], tuple(m["args"])) for m in result["measurements"]}
     classes = {x["id"]: x["class"] for x in result["instances"]}
     links = {}
@@ -92,7 +113,7 @@ def missing_measurements(result):
         return [(s, o) for s, o in pairs if s in classes and o in classes and has(classes[s], *subject) and has(classes[o], *object_)]
 
     missing = set()
-    for name, subject, object_, rel in required_measurements():
+    for name, subject, object_, rel in required_measurements(None if active is None else frozenset(active)):
         if rel:
             need = linked(rel, subject, object_)
         elif object_:
@@ -107,15 +128,17 @@ def missing_measurements(result):
     return sorted(missing)
 
 
-def violations(result, params, store="Oxigraph"):
-    """추론 결과의 위반 목록. (규칙 ID, 대상 인스턴스 id 목록). store="Memory"는 rdflib 기본 저장소"""
-    missing = required_params() - params.keys()
+def violations(result, params, store="Oxigraph", active=None):
+    """추론 결과의 위반 목록. (규칙 ID, 대상 인스턴스 id 목록). store="Memory"는 rdflib 기본 저장소
+    active: 판정할 규칙 ID 집합 (game_qa.ontology.mapping.active_rules). None이면 전부"""
+    active = None if active is None else frozenset(active)
+    missing = required_params(active) - params.keys()
     if missing:
         raise ValueError(f"파라미터 누락: {', '.join(sorted(missing))}")
-    absent = missing_measurements(result)
+    absent = missing_measurements(result, active)
     if absent:
         raise ValueError(f"측정값 누락: {absent[:5]}")
-    _, report, _ = shacl_validate(data_graph(result, params, store), shacl_graph=rules(), inference="none", advanced=True, inplace=True)
+    _, report, _ = shacl_validate(data_graph(result, params, store), shacl_graph=shapes_graph(active), inference="none", advanced=True, inplace=True)
     groups = {}
     for r in report.subjects(RDF.type, SH.ValidationResult):
         shape = report.value(r, SH.sourceShape)

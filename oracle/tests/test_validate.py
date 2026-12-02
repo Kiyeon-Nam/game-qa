@@ -197,3 +197,13 @@ def test_relation_scoped_measurements():
     linked = dict(loose, relations=[{"type": "attachedTo", "subject": 1, "object": 2}, {"type": "belongsTo", "subject": 3, "object": 4}])
     absent = missing_measurements(linked)
     assert ("edge_distance", (1, 2)) in absent and ("contain_ratio", (4, 3)) in absent
+
+
+def test_inactive_rules_not_judged():
+    """판정하지 않는 규칙은 위반을 내지 않고, 그 규칙만 읽는 파라미터가 없어도 됨"""
+    f = frame([(1, "Character"), (2, "LooseObject")], measurements=[("overlap_ratio", [1], 0.4), ("overlap_ratio", [2], 0.5)])
+    params = {k: v for k, v in PARAMS.items() if k != "char_terrain_overlap_max"}
+    assert violations(f, params, active={"R-005"}) == [("R-005", (2,))]
+    assert violations(f, PARAMS, active=set()) == []
+    with pytest.raises(ValueError):
+        violations(f, params, active={"R-004"})
