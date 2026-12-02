@@ -1,7 +1,7 @@
-# 비교용 모델. model·imgsz·batch 외 인자는 Ultralytics 기본값
+# 선정 모델 (#69). model·imgsz·batch 외 인자는 Ultralytics 기본값
 model: yolo26n-seg.pt
 seed: 0
-# 기본 모델과 같은 입력 조건
+# 얇은 UI(체력바·HUD) 보존 (#61). batch 8은 GPU 8GB에서 전용 메모리를 넘어 공유 메모리 사용 (학습 시간 증가)
 imgsz: 1280
 batch: 8
 # NMS 없는 출력 헤드로 내보냄. Ultralytics는 nms=False일 때만 이 헤드를 씀 (기본은 외부 NMS)
