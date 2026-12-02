@@ -14,3 +14,19 @@ CASES = [
 def test_same_results_as_shacl(name, monkeypatch):
     monkeypatch.setattr(test_validate, "violations", lambda f, params, store=None: hardcoded.violations(f, params))
     getattr(test_validate, name)()
+
+
+def test_corgi_config_matches_mapping():
+    """하드코딩 Corgi 설정: 끄는 규칙은 Corgi 매핑에서 전제가 성립하지 않는 규칙, 파라미터는 매핑과 같음"""
+    from pathlib import Path
+    from game_qa.ontology import mapping
+    root = Path(__file__).resolve().parents[2]
+    config = hardcoded.load(root / "oracle" / "hardcoded_games" / "corgi.json")
+    game = mapping.load(root / "ontology" / "mappings" / "corgi.json")
+    assert set(config["off"]) == set(mapping.rule_premises()) - mapping.active_rules(game)
+    assert config["params"] == game["params"]
+
+
+def test_off_rules_not_judged():
+    f = test_validate.frame([(1, "Character"), (2, "LooseObject")], measurements=[("overlap_ratio", [1], 0.4), ("overlap_ratio", [2], 0.5)])
+    assert hardcoded.violations(f, test_validate.PARAMS, off=("R-004",)) == [("R-005", (2,))]

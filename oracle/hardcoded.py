@@ -3,7 +3,14 @@
 - 온톨로지(개념 계층·SHACL) 없이 규칙 9개를 라벨링 클래스 이름에 직접 작성한 조건문
 - 입력·출력은 validate.violations와 같음: 추론 결과, 파라미터 → (규칙 ID, 대상 id 목록) 정렬 목록
 - 대상 순서: validate.py와 같이 첫 대상 뒤는 id 순
+- 게임별 설정(oracle/hardcoded_games/<게임>.json): off(판정하지 않는 규칙 ID), params(파라미터)
+
+실행: python -m game_qa.oracle.hardcoded <게임별 설정.json> <출력 폴더> <추론 결과.json ...>
 """
+
+import json
+import sys
+from pathlib import Path
 
 from game_qa.oracle.graph import SCREEN
 
@@ -14,7 +21,16 @@ def _order(first, rest):
     return (first, *sorted(rest, key=lambda x: (isinstance(x, str), x if isinstance(x, int) else 0)))
 
 
-def violations(result, params):
+def load(path):
+    """게임별 설정 읽기"""
+    config = json.loads(Path(path).read_text(encoding="utf-8"))
+    if set(config) != {"off", "params"}:
+        raise ValueError(f"설정 항목은 off, params: {sorted(config)}")
+    return config
+
+
+def violations(result, params, off=()):
+    """off: 판정하지 않는 규칙 ID"""
     p = params
     cls = {x["id"]: x["class"] for x in result["instances"]}
     of = lambda *names: sorted(i for i, c in cls.items() if c in names)
@@ -98,4 +114,23 @@ def violations(result, params):
                 found.add(("R-010", (x, panel)))
         if (x, SCREEN) in rel.get("touches", ()):
             found.add(("R-010", (x, SCREEN)))
+    found = {v for v in found if v[0] not in off}
     return sorted(found, key=lambda v: (v[0], [str(t) for t in v[1]]))
+
+
+def main(config_path, out_dir, *result_paths):
+    config = load(config_path)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for path in map(Path, result_paths):
+        result = json.loads(path.read_text(encoding="utf-8"))
+        frame = {"source": result["frame"]["source"], "index": result["frame"]["index"]}
+        found = violations(result, config["params"], config["off"])
+        report = {"frame": frame, "violations": [{"rule": r, "targets": list(t)} for r, t in found]}
+        (out / path.name).write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 4:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])
