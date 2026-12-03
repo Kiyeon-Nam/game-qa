@@ -8,6 +8,8 @@
 - `visualize.py`: 판정 결과 시각화. 원본 이미지에 클래스별 마스크, 위반 대상 상자·규칙 ID 표시 (판정 파이프라인 ⑥)
 - `run.py`: 영상·이미지 → 프레임 추출 → 세그멘테이션 → 리포트 → 시각화를 한 번에 실행
 - `hardcoded.py`: 온톨로지 없이 규칙 9개를 라벨링 클래스에 직접 작성한 비교용 규칙 (온톨로지 효과 검증). 입출력은 `validate.violations`와 같음
+  - 게임별 설정: `hardcoded_games/<게임>.json`의 `off`(판정하지 않는 규칙 ID), `params`
+  - 실행: `python -m game_qa.oracle.hardcoded <게임별 설정.json> <출력 폴더> <추론 결과.json ...>` (출력은 판정 리포트 형식)
 - `evaluate.py`: 정답 위반과 판정 리포트 비교. (프레임, 규칙) 단위 precision·recall, 근거 일치율(위반 대상 집합 일치 비율)
 - 설치: [환경 세팅](../README.md#환경-세팅-방법) 후 `pip install -r oracle/requirements.txt`
 - 프레임 추출: `python -m game_qa.oracle.frames <출력 폴더> <영상·이미지 ...> [--step 1]`

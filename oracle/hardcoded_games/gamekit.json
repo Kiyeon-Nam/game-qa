@@ -1,0 +1,17 @@
+{
+  "off": [],
+  "params": {
+    "search_radius": 2.0,
+    "fg_search_radius": 2.0,
+    "support_gap_max": 0.1,
+    "attach_distance": 0.5,
+    "midpoint_ratio": 0.8,
+    "char_terrain_overlap_max": 0.15,
+    "item_terrain_overlap_max": 0.3,
+    "equip_gap_max": 0.05,
+    "hud_overlap_min": 0.1,
+    "hud_contain_min": 0.95,
+    "text_contain_min": 0.98,
+    "foreground_cover_min": 0.5
+  }
+}
