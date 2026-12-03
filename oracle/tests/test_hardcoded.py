@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from game_qa.oracle import hardcoded
@@ -16,15 +18,18 @@ def test_same_results_as_shacl(name, monkeypatch):
     getattr(test_validate, name)()
 
 
-def test_corgi_config_matches_mapping():
-    """하드코딩 Corgi 설정: 끄는 규칙은 Corgi 매핑에서 전제가 성립하지 않는 규칙, 파라미터는 매핑과 같음"""
-    from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+GAMES = sorted(p.stem for p in (ROOT / "oracle" / "hardcoded_games").glob("*.json"))
+
+
+@pytest.mark.parametrize("game", GAMES)
+def test_game_config_matches_mapping(game):
+    """하드코딩 게임별 설정: 끄는 규칙은 같은 게임 매핑에서 전제가 성립하지 않는 규칙, 파라미터는 매핑과 같음"""
     from game_qa.ontology import mapping
-    root = Path(__file__).resolve().parents[2]
-    config = hardcoded.load(root / "oracle" / "hardcoded_games" / "corgi.json")
-    game = mapping.load(root / "ontology" / "mappings" / "corgi.json")
-    assert set(config["off"]) == set(mapping.rule_premises()) - mapping.active_rules(game)
-    assert config["params"] == game["params"]
+    config = hardcoded.load(ROOT / "oracle" / "hardcoded_games" / f"{game}.json")
+    loaded = mapping.load(ROOT / "ontology" / "mappings" / f"{game}.json")
+    assert set(config["off"]) == set(mapping.rule_premises()) - mapping.active_rules(loaded)
+    assert config["params"] == loaded["params"]
 
 
 def test_off_rules_not_judged():
