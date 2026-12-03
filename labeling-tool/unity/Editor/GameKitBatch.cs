@@ -145,7 +145,7 @@ namespace GameQa.Extract
                 // 배치 중 피해로 생기는 깜빡임·넉백을 막음 (함정의 강제 리스폰은 위치 변화로 걸러짐)
                 player.damageable.EnableInvulnerability(true);
                 var bounds = LevelBounds(controller.groundedLayerMask);
-                var spot = bounds == null ? null : Spot(bounds.Value, controller, capsule, rng);
+                var spot = bounds == null ? null : GameKitMapping.WithFilledColliders(() => Spot(bounds.Value, controller, capsule, rng));
                 if (spot == null)
                 {
                     summary.frames.Add(new Entry { scene = scene, result = "skipped: 배치할 바닥 없음" });
@@ -200,7 +200,8 @@ namespace GameQa.Extract
             var view = cam != null ? cam.WorldToViewportPoint(capsule.bounds.center) : Vector3.zero;
             if (view.x < 0f || view.x > 1f || view.y < 0f || view.y > 1f) return "플레이어가 화면 밖";
             // 일방 발판은 통과 중일 수 있어 제외
-            if (Physics2D.OverlapBoxAll(capsule.bounds.center, capsule.bounds.size * 0.9f, 0f, controller.groundedLayerMask).Any(c => !c.isTrigger && !GameKitMapping.OneWay(c))) return "지형과 겹침";
+            if (GameKitMapping.WithFilledColliders(() => Physics2D.OverlapBoxAll(capsule.bounds.center, capsule.bounds.size * 0.9f, 0f, controller.groundedLayerMask)
+                    .Any(c => !c.isTrigger && !GameKitMapping.OneWay(c)))) return "지형과 겹침";
             return null;
         }
 
@@ -212,7 +213,8 @@ namespace GameQa.Extract
             return new[] { f.faderCanvasGroup, f.loadingCanvasGroup, f.gameOverCanvasGroup }.Any(g => g != null && g.gameObject.activeInHierarchy && g.alpha >= 0.05f);
         }
 
-        /// <summary>배치 위치: 레벨 범위 안 무작위 지점에서 아래로 찾은 바닥 바로 위. 플레이어가 들어갈 빈 공간이어야 함</summary>
+        /// <summary>배치 위치: 레벨 범위 안 무작위 지점에서 아래로 찾은 바닥 바로 위. 플레이어가 들어갈 빈 공간이어야 함.
+        /// 충돌체를 채운 상태에서 호출 (지형 안쪽에서 시작한 레이는 거리 0으로 걸러짐)</summary>
         static Vector2? Spot(Bounds b, CharacterController2D controller, CapsuleCollider2D capsule, System.Random rng)
         {
             var size = capsule.bounds.size;

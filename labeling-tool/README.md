@@ -44,7 +44,7 @@
 
       - 주입하지 않음: R-004(Corgi는 지형이 캐릭터 앞에 그려져 파묻힌 부분이 가려짐, P-03 불성립), R-003(체력바 추가 매핑 필요), R-006·R-008(평가 장면에 바닥 고정 오브젝트·장비 없음)
   - Game Kit 실행 (플레이 모드): 한 프레임 `GameQa.Extract.GameKitCapture.Run(<출력 폴더>)`, 일괄·버그 주입 `GameQa.Extract.GameKitBatch.StartFromConfig(<장면 목록 파일>, <출력 루트>, true)`. 장면 목록 파일은 [data/screens/gamekit_engine.json](../data/screens/gamekit_engine.json) (평가 분할만)
-    - Corgi 일괄 추출과 같은 정상 화면 조건. 레벨 범위는 플레이어가 서는 충돌체 전체의 경계. 장면 전환 지점 안에는 배치하지 않음, 배치 중 플레이어 무적
+    - Corgi 일괄 추출과 같은 정상 화면 조건. 레벨 범위는 플레이어가 서는 충돌체 전체의 경계. 장면 전환 지점 안에는 배치하지 않음, 배치 중 플레이어 무적. 외곽선 합성 충돌체는 안쪽이 비어 있어 배치·겹침 확인 동안 다각형으로 바꿔 판정
     - 주입: R-004(캐릭터를 아래 고체 지형 안으로 높이의 40% 내림, 적 먼저), R-005, R-009, R-010 (Corgi 표와 같은 이동량). 바닥은 평평하고 내린 깊이보다 두꺼운 곳만
     - 주입하지 않음: R-001~R-003(월드 체력바 없음), R-006·R-008(매핑 없음)
   - 조립: `python -m game_qa.labeling_tool.from_engine <출력 라벨.json> <이미지 폴더> <추출 폴더 또는 일괄 출력 루트 ...> [--truths <정답 폴더>]`
@@ -89,9 +89,9 @@
     |---|---|
     | Character | `PlayerCharacter`, `EnemyBehaviour` |
     | LooseObject | `HealthPickup`, `InventoryItem`, `WeaponPickup`, `Bullet` |
-    | Terrain | 렌더러 또는 부모의 콜라이더가 플레이어 `CharacterController2D.groundedLayerMask` 레이어 (트리거 제외). 이동 발판, 밀 수 있는 상자, 부서지는 기둥 포함 |
+    | Terrain | 렌더러 또는 부모의 콜라이더가 플레이어 `CharacterController2D.groundedLayerMask` 레이어 (트리거 제외). 이동 발판, 밀 수 있는 상자, 부서지는 기둥 포함. 고체 충돌체 밖 픽셀은 배경 (같은 타일맵의 충돌 없는 배경 타일, 충돌체보다 큰 그림) |
     | Platform | 위 중 일방 통과 이펙터(`PlatformEffector2D.useOneWay`)를 쓰는 콜라이더 |
-    | HUDElement | `HealthUI`, `KeyUI` 단위 |
+    | HUDElement | `HealthUI`, `KeyUI` 단위. 그 밖의 화면 UI는 `Slider` 하나 단위 (보스 체력·보호막 막대) |
     | UIPanel | 대화창(`DialogueCanvasController`) 상자 전체 |
     | TextLabel | 화면 UI의 `Text`, `TMP_Text` 하나 |
     | 칠하지 않음 | 라인 렌더러, 그 외 렌더러 (배경, 장식, 물 등) |

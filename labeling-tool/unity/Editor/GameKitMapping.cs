@@ -44,6 +44,19 @@ namespace GameQa.Extract
             return e != null && e.useOneWay;
         }
 
+        /// <summary>외곽선 합성 충돌체는 안쪽이 비어 있어 점·영역 판정과 안쪽에서 쏜 레이에 걸리지 않음. 판정 동안만 다각형으로</summary>
+        internal static T WithFilledColliders<T>(System.Func<T> query)
+        {
+            var outlines = Object.FindObjectsByType<CompositeCollider2D>(FindObjectsSortMode.None)
+                .Where(c => c.geometryType == CompositeCollider2D.GeometryType.Outlines).ToList();
+            foreach (var c in outlines) { c.geometryType = CompositeCollider2D.GeometryType.Polygons; c.GenerateGeometry(); }
+            try { return query(); }
+            finally
+            {
+                foreach (var c in outlines) { c.geometryType = CompositeCollider2D.GeometryType.Outlines; c.GenerateGeometry(); }
+            }
+        }
+
         public Instance? Classify(Renderer r)
         {
             if (r is LineRenderer) return null;
@@ -126,6 +139,7 @@ namespace GameQa.Extract
                 string summary;
                 try { summary = Capture.Run(new GameKitMapping(world, screen, player), outDir); }
                 finally { worldData.renderPostProcessing = postProcessing; }
+                StripNonSolid(outDir, world, player.groundedLayerMask);
                 // URP: 배경을 지우지 않는 기본 카메라는 이전 내용이 정해지지 않아 UI 카메라로 원본 화면을 덧그릴 수 없음. 원본 화면은 따로 다시 그림
                 SaveFrame(world, canvases, screen, Path.Combine(outDir, "frame.png"));
                 return summary;
@@ -134,6 +148,49 @@ namespace GameQa.Extract
             {
                 foreach (var c in canvases) c.renderMode = RenderMode.ScreenSpaceOverlay;
                 Object.DestroyImmediate(go);
+            }
+        }
+
+        [System.Serializable] class MetaWorld { public int id; public int[] color; public string @class; }
+        [System.Serializable] class Meta { public string world_ids; public List<MetaWorld> world = new List<MetaWorld>(); }
+
+        /// <summary>가이드 4장: Terrain·Platform은 캐릭터가 부딪히는 부분만. 타일맵은 충돌 없는 배경 타일도 같이 그리고
+        /// 스프라이트 그림이 충돌체보다 큰 경우가 있어, 구조물 ID 픽셀 중 고체 충돌체 밖인 것을 배경으로 지움.
+        /// 픽셀 중심에서 시선을 z=0 평면까지 연장한 점으로 판정</summary>
+        static void StripNonSolid(string outDir, Camera world, int solid)
+        {
+            var path = Path.Combine(outDir, "meta.json");
+            var meta = JsonUtility.FromJson<Meta>(File.ReadAllText(path));
+            var structures = new HashSet<int>(meta.world.Where(w => w.@class == "Terrain" || w.@class == "Platform")
+                .Select(w => (w.color[0] << 16) | (w.color[1] << 8) | w.color[2]));
+            var ids = Path.Combine(outDir, meta.world_ids);
+            var tex = new Texture2D(2, 2);
+            try
+            {
+                tex.LoadImage(File.ReadAllBytes(ids));
+                var px = tex.GetPixels32();
+                var plane = new Plane(Vector3.forward, Vector3.zero);
+                var filter = new ContactFilter2D { useTriggers = false, useLayerMask = true, layerMask = solid };
+                var found = new Collider2D[1];
+                GameKitMapping.WithFilledColliders(() =>
+                {
+                    for (int i = 0; i < px.Length; i++)
+                    {
+                        var p = px[i];
+                        if (!structures.Contains((p.r << 16) | (p.g << 8) | p.b)) continue;
+                        var ray = world.ViewportPointToRay(new Vector3((i % tex.width + 0.5f) / tex.width, (i / tex.width + 0.5f) / tex.height, 0));
+                        if (!plane.Raycast(ray, out var d)) continue;
+                        if (Physics2D.OverlapPoint(ray.GetPoint(d), filter, found) == 0) px[i] = new Color32(0, 0, 0, 255);
+                    }
+                    return 0;
+                });
+                tex.SetPixels32(px);
+                tex.Apply();
+                File.WriteAllBytes(ids, tex.EncodeToPNG());
+            }
+            finally
+            {
+                Object.DestroyImmediate(tex);
             }
         }
 
