@@ -20,6 +20,7 @@
     - `CorgiMapping.cs`: Corgi Engine 매핑 (`IMapping` 구현). 다른 게임은 매핑만 새로 작성
     - `CorgiBatch.cs`: 일괄 추출
     - `CorgiInject.cs`: 버그 주입
+    - `GameKitMapping.cs`, `GameKitBatch.cs`, `GameKitInject.cs`: Unity 2D Game Kit 매핑·일괄 추출·버그 주입
   - 실행 (플레이 모드)
     - 한 프레임: 메뉴 GameQA > 현재 프레임 추출, 또는 `GameQa.Extract.CorgiCapture.Run(<출력 폴더>)`
     - 일괄: `GameQa.Extract.CorgiBatch.StartFromConfig(<장면 목록 파일>, <train 또는 eval>, <출력 루트>)`. 장면 목록 파일은 [data/screens/corgi_engine.json](../data/screens/corgi_engine.json). 진행 상황 `CorgiBatch.Status`
@@ -42,6 +43,10 @@
         | R-010 | 화면 가장자리에 가장 가까운 텍스트를 그 가장자리 밖으로 절반 이동 |
 
       - 주입하지 않음: R-004(Corgi는 지형이 캐릭터 앞에 그려져 파묻힌 부분이 가려짐, P-03 불성립), R-003(체력바 추가 매핑 필요), R-006·R-008(평가 장면에 바닥 고정 오브젝트·장비 없음)
+  - Game Kit 실행 (플레이 모드): 한 프레임 `GameQa.Extract.GameKitCapture.Run(<출력 폴더>)`, 일괄·버그 주입 `GameQa.Extract.GameKitBatch.StartFromConfig(<장면 목록 파일>, <출력 루트>, true)`. 장면 목록 파일은 [data/screens/gamekit_engine.json](../data/screens/gamekit_engine.json) (평가 분할만)
+    - Corgi 일괄 추출과 같은 정상 화면 조건. 레벨 범위는 플레이어가 서는 충돌체 전체의 경계. 장면 전환 지점 안에는 배치하지 않음, 배치 중 플레이어 무적. 외곽선 합성 충돌체는 안쪽이 비어 있어 배치·겹침 확인 동안 다각형으로 바꿔 판정
+    - 주입: R-004(캐릭터를 아래 고체 지형 안으로 높이의 40% 내림, 적 먼저), R-005, R-009, R-010 (Corgi 표와 같은 이동량). 바닥은 평평하고 내린 깊이보다 두꺼운 곳만
+    - 주입하지 않음: R-001~R-003(월드 체력바 없음), R-006·R-008(매핑 없음)
   - 조립: `python -m game_qa.labeling_tool.from_engine <출력 라벨.json> <이미지 폴더> <추출 폴더 또는 일괄 출력 루트 ...> [--truths <정답 폴더>]`
     - `--truths`: 이미지마다 판정 리포트 형식의 정답 (대상 id는 라벨 인스턴스 id, `oracle/evaluate.py` 입력). 정답 대상이 라벨에 없는 폴더는 제외
     - 이미지는 `<추출 폴더 이름>.png`로 복사, 라벨은 파일 하나
@@ -78,4 +83,20 @@
     - GroundedObject, ForegroundDecoration은 매핑 없음. UIPanel은 알림 팝업만
     - 콜라이더 없는 장식 그림은 겉모습이 아이템·발판이어도 칠하지 않음 (엔진 기준)
     - 부착한 체력바 위치는 부착 시점 그림 기준 고정. 여러 부위가 각자 `Character`인 적(RetroAI 보스)은 부위마다 체력바가 붙고 움직이는 부위와 겹칠 수 있음
+  - Game Kit 매핑 (가이드 기준)
+
+    | 클래스 | 엔진 기준 |
+    |---|---|
+    | Character | `PlayerCharacter`, `EnemyBehaviour` |
+    | LooseObject | `HealthPickup`, `InventoryItem`, `WeaponPickup`, `Bullet` |
+    | Terrain | 렌더러 또는 부모의 콜라이더가 플레이어 `CharacterController2D.groundedLayerMask` 레이어 (트리거 제외). 이동 발판, 밀 수 있는 상자, 부서지는 기둥 포함. 고체 충돌체 밖 픽셀은 배경 (같은 타일맵의 충돌 없는 배경 타일, 충돌체보다 큰 그림) |
+    | Platform | 위 중 일방 통과 이펙터(`PlatformEffector2D.useOneWay`)를 쓰는 콜라이더 |
+    | HUDElement | `HealthUI`, `KeyUI` 단위. 그 밖의 화면 UI는 `Slider` 하나 단위 (보스 체력·보호막 막대) |
+    | UIPanel | 대화창(`DialogueCanvasController`) 상자 전체 |
+    | TextLabel | 화면 UI의 `Text`, `TMP_Text` 하나 |
+    | 칠하지 않음 | 라인 렌더러, 그 외 렌더러 (배경, 장식, 물 등) |
+    | 칠하지 않고 가리지도 않음 | 파티클·트레일 렌더러 |
+
+    - URP 대응 (`GameKitCapture`): 화면 UI는 오버레이 캔버스라 추출 동안만 UI 카메라로 그림. ID 렌더 동안 카메라 후처리 끔 (볼륨이 없어도 기본 볼륨 프로필 적용). 원본 화면은 캔버스를 월드 카메라 앞 맨 위 정렬 레이어에 두고 다시 그림
+    - 한계: 월드 체력바 없음. GroundedObject·ForegroundDecoration·Equipment 매핑 없음. 원본 화면의 UI에도 월드 카메라 후처리가 적용됨
 - 테스트: `pytest labeling-tool`

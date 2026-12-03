@@ -41,12 +41,19 @@ def read_mask(path):
 
 
 def drop_small(mask):
-    """가로·세로 MIN_SIDE 미만인 연결 조각 제거"""
-    lab, _ = ndimage.label(mask)
+    """가로·세로 MIN_SIDE 미만인 연결 조각 제거. 마스크의 bbox 안에서만 계산 (조각이 많은 지형도 빠르게)"""
+    rows, cols = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
+    if rows.size == 0:
+        return mask
+    crop = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))
+    sub = mask[crop]
+    lab, _ = ndimage.label(sub)
     for k, box in enumerate(ndimage.find_objects(lab), start=1):
         if box[0].stop - box[0].start < MIN_SIDE or box[1].stop - box[1].start < MIN_SIDE:
-            mask = mask & (lab != k)
-    return mask
+            sub = sub & (lab != k)
+    out = np.zeros_like(mask)
+    out[crop] = sub
+    return out
 
 
 def compose(folder, file_name=None):
@@ -74,8 +81,14 @@ def assemble(folder, file_name=None):
 
     regions = []  # (클래스, 마스크, meta id 또는 None)
     for cls in SPLIT:
-        lab, n = ndimage.label(np.isin(world, [x["id"] for x in meta["world"] if x["class"] == cls]))
-        regions += [(cls, lab == k, None) for k in range(1, n + 1)]
+        lab, _ = ndimage.label(np.isin(world, [x["id"] for x in meta["world"] if x["class"] == cls]))
+        for k, box in enumerate(ndimage.find_objects(lab), start=1):
+            # bbox가 작은 조각은 drop_small에서 전부 지워지므로 미리 건너뜀
+            if box[0].stop - box[0].start < MIN_SIDE or box[1].stop - box[1].start < MIN_SIDE:
+                continue
+            m = np.zeros(lab.shape, dtype=bool)
+            m[box] = lab[box] == k
+            regions.append((cls, m, None))
     regions += [(x["class"], world == x["id"], x["id"]) for x in meta["world"] if x["class"] not in SPLIT]
     for x in meta["ui"]:
         m = read_mask(d / x["mask"])
