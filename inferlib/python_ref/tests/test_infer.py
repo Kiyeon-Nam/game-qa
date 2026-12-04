@@ -35,6 +35,17 @@ def test_empty_mask_instance_is_dropped():
     assert result["measurements"] == []
 
 
+@pytest.mark.parametrize("margin, touches", [(0, False), (2, True)])
+def test_screen_margin(margin, touches):
+    """화면 끝에서 2px 모자란 텍스트: 허용 거리 2px일 때만 화면 경계에 닿음"""
+    frame = {"source": "x.png", "index": 0, "width": 10, "height": 10}
+    mask = np.zeros((10, 10), bool)
+    mask[4:6, 2:5] = True
+    text = {"id": 1, "class": "TextLabel", "score": 0.5, "mask": mask}
+    result = infer_frame(frame, [text], PARAMS, screen_margin=margin)
+    assert (("touches", 1, "ScreenBounds") in {(x["type"], x["subject"], x["object"]) for x in result["relations"]}) == touches
+
+
 def test_rle_size_mismatch_raises():
     with pytest.raises(ValueError):
         decode({"size": [2, 2], "counts": [4]}, 4, 4)
