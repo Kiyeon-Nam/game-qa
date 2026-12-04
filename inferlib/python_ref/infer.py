@@ -19,10 +19,11 @@ PARAMS = ("search_radius", "fg_search_radius", "support_gap_max")
 SCREEN = "ScreenBounds"
 
 
-def infer_frame(frame, instances, params):
+def infer_frame(frame, instances, params, screen_margin=0):
     """frame: source, index, width, height
     instances: id, class, score, mask(bool 배열) 목록
     params: PARAMS 값
+    screen_margin: 화면 경계에서 이 거리(px) 이내도 화면 경계에 닿은 것으로 봄 (모델 마스크 경계 오차용)
     빈 마스크 인스턴스는 계산과 출력에서 제외"""
     instances = [x for x in instances if x["mask"].any()]
     shape = (frame["height"], frame["width"])
@@ -46,7 +47,8 @@ def infer_frame(frame, instances, params):
 
     characters = of_class("Character")
     foreground = union(of_class("ForegroundDecoration"))
-    screen = np.ones(shape, bool)
+    screen = np.zeros(shape, bool)
+    screen[screen_margin : shape[0] - screen_margin, screen_margin : shape[1] - screen_margin] = True
 
     # 월드 표시와 개체: distance, foreground_coverage, represents
     world, entities = with_concepts("Display", "World"), with_concepts("Entity")

@@ -3,6 +3,7 @@
 - 모델 실행: Ultralytics (내부 ONNX Runtime). YOLO11·YOLO26 출력 차이도 Ultralytics가 처리
 - 모델 클래스 이름은 라벨링 클래스 이름이어야 함 (학습 data.yaml의 names)
 - 마스크는 원본 이미지 크기로 복원 후 infer_frame에 전달
+- 후처리: 같은 요소 중복 검출 제거, 화면 경계 접촉에 허용 거리 (근거 #121)
 - 프레임: source·index를 받지 않으면 이미지 파일 이름과 0
 
 실행: python -m game_qa.inferlib.segment <모델.onnx> <게임별 매핑.json> <출력 폴더> <이미지 ...> [--score 0.25]
@@ -17,6 +18,11 @@ from pathlib import Path
 from game_qa.inferlib.infer import PARAMS, infer_frame
 from game_qa.ontology import mapping
 from game_qa.ontology.game_ui import class_ids
+
+# NMS 없는 출력(yolo26n-seg)이 같은 요소를 두 번 검출. 같은 클래스에서 작은 쪽 면적 기준 이 비율 이상 겹치면 중복
+DUPLICATE_OVERLAP = 0.8
+# 화면 끝에서 잘린 요소의 마스크가 경계에서 1~2px 모자람. 이 거리 이내면 화면 경계에 닿은 것으로 봄
+SCREEN_MARGIN = 2
 
 
 def load(model_path):
@@ -42,11 +48,25 @@ def instances(result):
     ]
 
 
+def deduplicate(xs, overlap=DUPLICATE_OVERLAP):
+    """같은 클래스에서 작은 쪽 면적 기준 overlap 이상 겹치는 인스턴스는 점수가 높은 것만 유지. 순서·id는 그대로"""
+    keep = []
+    for x in sorted(xs, key=lambda x: -x["score"]):
+        area = x["mask"].sum()
+        if not any(
+            k["class"] == x["class"] and (k["mask"] & x["mask"]).sum() >= overlap * min(area, k["mask"].sum())
+            for k in keep
+        ):
+            keep.append(x)
+    kept = {id(x) for x in keep}
+    return [x for x in xs if id(x) in kept]
+
+
 def segment(model, image_path, params, score=0.25, source=None, index=0):
     (result,) = model.predict(str(image_path), conf=score, retina_masks=True, verbose=False)
     height, width = result.orig_shape
     frame = {"source": source or Path(image_path).name, "index": index, "width": width, "height": height}
-    return infer_frame(frame, instances(result), params)
+    return infer_frame(frame, deduplicate(instances(result)), params, screen_margin=SCREEN_MARGIN)
 
 
 def main():

@@ -6,7 +6,7 @@ import jsonschema
 import numpy as np
 import pytest
 
-from game_qa.inferlib.segment import instances, segment
+from game_qa.inferlib.segment import deduplicate, instances, segment
 
 ROOT = Path(__file__).resolve().parents[3]
 PARAMS = {"search_radius": 2.0, "fg_search_radius": 2.0, "support_gap_max": 0.1}
@@ -57,6 +57,24 @@ def test_result_converted_to_instances():
 
 def test_no_detection_gives_no_instances():
     assert instances(fake_result(None, [], [])) == []
+
+
+def box(cls, score, rows, cols, k):
+    m = np.zeros((8, 8), bool)
+    m[rows, cols] = True
+    return {"id": k, "class": cls, "score": score, "mask": m}
+
+
+def test_duplicate_keeps_higher_score():
+    low, high = box("HealthBar", 0.4, slice(1, 3), slice(1, 5), 1), box("HealthBar", 0.9, slice(1, 3), slice(1, 6), 2)
+    assert [x["id"] for x in deduplicate([low, high])] == [2]
+
+
+def test_other_class_or_small_overlap_kept():
+    a = box("HealthBar", 0.9, slice(1, 3), slice(1, 5), 1)
+    other = box("HUDElement", 0.5, slice(1, 3), slice(1, 5), 2)
+    side = box("HealthBar", 0.5, slice(1, 3), slice(4, 8), 3)
+    assert [x["id"] for x in deduplicate([a, other, side])] == [1, 2, 3]
 
 
 class FakeModel:

@@ -17,5 +17,6 @@ python_ref/
 - 이미지로 추론 결과 생성: `python -m game_qa.inferlib.segment <모델.onnx> <게임별 매핑.json> <출력 폴더> <이미지 ...> [--score 0.25]`
   - 추가 설치: `training/README.md`의 학습 환경 (ultralytics)
   - 모델 클래스 이름은 라벨링 클래스 이름이어야 함
+  - 후처리: 같은 클래스에서 작은 쪽 면적 기준 80% 이상 겹치는 중복 검출은 점수가 높은 것만 유지. 화면 경계에서 2px 이내인 마스크는 화면 경계에 닿은 것으로 봄 (마스크 경계 오차). 라벨 입력 실행에는 적용하지 않음
 - 테스트: `pytest python_ref`
   - 이미지 추론 테스트는 ultralytics가 설치된 경우만 실행
