@@ -3,7 +3,7 @@
 - 라벨 → YOLO 데이터셋 변환, 학습, ONNX 내보내기 (구축 루프 ②·③·출력)
 - `convert.py`: 라벨(`schemas/label.schema.json`)을 Ultralytics YOLO 세그멘테이션 데이터셋으로 변환, 학습·검증·평가 분할
 - `train.py`: 설정 파일로 학습 후 ONNX 내보내기
-- `configs/`: 모델별 학습 설정. 선정 `yolo26n-seg`, 비교용 `yolo11n-seg`
+- `configs/`: 모델별 학습 설정. 선정 `yolo26n-seg`, 비교용 `yolo11n-seg`, `yolo26n-seg-overlap-off`(겹친 마스크 영역 유지), `yolo26n-seg-overlap-off-mr2`(겹친 영역 유지, 학습 마스크 해상도 1/2)
   - 선정 기준: 평가 분할 마스크 mAP50-95, 추론 시간
   - 공통 입력 크기 1280, batch 8. 얇은 UI(체력바·HUD)가 줄어든 입력에서 남도록 함. batch는 GPU 8GB 기준 (`yolo26n-seg`는 공유 메모리까지 사용)
   - `export`: ONNX 내보내기 인자. `yolo26n-seg`는 NMS 없는 출력 헤드(`nms: false`)
