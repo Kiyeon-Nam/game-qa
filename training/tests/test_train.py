@@ -39,7 +39,7 @@ def synthetic_labels(folder, n=4):
             "categories": [{"id": 0, "name": "A"}, {"id": 1, "name": "B"}]}
 
 
-@pytest.mark.parametrize("config", ["yolo11n-seg.yaml", "yolo26n-seg.yaml"])
+@pytest.mark.parametrize("config", sorted(p.name for p in CONFIGS.glob("*.yaml")))
 def test_train_and_export_onnx(tmp_path, config):
     data = convert(tmp_path, tmp_path / "dataset", [synthetic_labels(tmp_path)])
     onnx = train(CONFIGS / config, data, tmp_path / "runs", epochs=1, imgsz=SIZE, batch=2, device="cpu", workers=0, plots=False)

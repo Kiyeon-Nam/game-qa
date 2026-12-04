@@ -1,0 +1,8 @@
+# 비교용 (#125). 선정 모델 설정에 overlap_mask만 끔: 인스턴스 마스크를 따로 두어 겹친 영역(라벨의 가려진 UI 부분)이 학습 대상에 남음
+model: yolo26n-seg.pt
+seed: 0
+imgsz: 1280
+batch: 8
+overlap_mask: false
+export:
+  nms: false
