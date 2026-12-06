@@ -5,7 +5,7 @@
 - `train.py`: 설정 파일로 학습 후 ONNX 내보내기
 - `configs/`: 모델별 학습 설정. 선정 `yolo26n-seg`, 비교용 `yolo11n-seg`, `yolo26n-seg-overlap-off`(겹친 마스크 영역 유지), `yolo26n-seg-overlap-off-mr2`(겹친 영역 유지, 학습 마스크 해상도 1/2)
   - 선정 기준: 평가 분할 마스크 mAP50-95, 추론 시간
-  - 공통 입력 크기 1280, batch 8. 얇은 UI(체력바·HUD)가 줄어든 입력에서 남도록 함. batch는 GPU 8GB 기준 (`yolo26n-seg`는 공유 메모리까지 사용)
+  - 공통 입력 크기 1280, batch 8. 얇은 UI(체력바·HUD)가 줄어든 입력에서 남도록 함. batch는 GPU 8GB 기준 (`yolo26n-seg`는 공유 메모리까지 사용, `yolo26n-seg-overlap-off-mr2`는 메모리 부족으로 4)
   - `export`: ONNX 내보내기 인자. `yolo26n-seg`는 NMS 없는 출력 헤드(`nms: false`)
   - 모델 비교는 같은 data.yaml로 설정 파일만 바꿔 학습
 - 설치: [환경 세팅](../README.md#환경-세팅-방법) 후 torch를 실행 환경(CPU·GPU)에 맞게 설치하고 `pip install -r training/requirements.txt`
