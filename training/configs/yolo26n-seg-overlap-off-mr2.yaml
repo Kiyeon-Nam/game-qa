@@ -1,0 +1,10 @@
+# 비교용 (#125). overlap_mask를 끄고 학습 마스크 해상도를 입력의 1/2로 (기본 1/4): 얇은 UI가 학습 마스크에서 사라지지 않게
+model: yolo26n-seg.pt
+seed: 0
+imgsz: 1280
+# 학습 마스크 해상도 증가로 batch 8은 GPU 8GB에서 메모리 부족
+batch: 4
+overlap_mask: false
+mask_ratio: 2
+export:
+  nms: false
